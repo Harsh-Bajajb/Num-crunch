@@ -1,0 +1,10 @@
+{
+  "description": "Track your finances effortlessly with a sleek, minimalistic interface designed for users seeking elegance and clarity in managing their budget.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
