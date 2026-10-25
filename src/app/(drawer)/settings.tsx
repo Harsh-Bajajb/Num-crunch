@@ -84,25 +84,27 @@ export default function SettingsScreen() {
   };
 
   const handleRemovePin = () => {
-    Alert.prompt
-      ? Alert.prompt(
-          'Remove PIN Protection',
-          'Enter your current 4-digit PIN to remove PIN lock:',
-          async (entered) => {
-            if (entered) {
-              const ok = await SettingsRepository.verifyPin(entered);
-              if (ok) {
-                await SettingsRepository.removePin();
-                setHasPin(false);
-                Alert.alert('PIN Removed', 'PIN protection is now disabled.');
-              } else {
-                Alert.alert('Error', 'Incorrect PIN.');
-              }
+    if (Alert.prompt) {
+      Alert.prompt(
+        'Remove PIN Protection',
+        'Enter your current 4-digit PIN to remove PIN lock:',
+        async (entered) => {
+          if (entered) {
+            const ok = await SettingsRepository.verifyPin(entered);
+            if (ok) {
+              await SettingsRepository.removePin();
+              setHasPin(false);
+              Alert.alert('PIN Removed', 'PIN protection is now disabled.');
+            } else {
+              Alert.alert('Error', 'Incorrect PIN.');
             }
-          },
-          'secure-text'
-        )
-      : Alert.alert('Remove PIN', 'To remove your PIN, set it to blank in the change form or reset.');
+          }
+        },
+        'secure-text'
+      );
+    } else {
+      Alert.alert('Remove PIN', 'To remove your PIN, set it to blank in the change form or reset.');
+    }
   };
 
   return (

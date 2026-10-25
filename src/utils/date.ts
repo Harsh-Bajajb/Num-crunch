@@ -40,7 +40,7 @@ export function formatDisplayDate(dateStr: string): string {
 
 export function formatShortDate(dateStr: string): string {
   if (!dateStr) return '';
-  const [year, month, day] = dateStr.split('-').map(Number);
+  const [, month, day] = dateStr.split('-').map(Number);
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return `${monthNames[month - 1]} ${day}`;
 }

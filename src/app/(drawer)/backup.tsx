@@ -162,7 +162,7 @@ export default function BackupScreen() {
           <Text style={styles.cardEyebrow}>STORAGE PERMISSIONS</Text>
           <Text style={styles.cardTitle}>Android Storage Access Framework (SAF)</Text>
           <Text style={styles.cardDesc}>
-            Grant access to your device's Documents folder so exports can be accessed by your file
+            Grant access to your device&apos;s Documents folder so exports can be accessed by your file
             manager.
           </Text>
 
@@ -198,7 +198,7 @@ export default function BackupScreen() {
                       {item.name}
                     </Text>
                     <Text style={styles.backupMeta}>
-                      {(item.size / 1024).toFixed(1)} KB · {new Date(item.modificationTime).toLocaleString()}
+                      {(item.size / 1024).toFixed(1)} KB · {new Date(item.modificationTime < 1e12 ? item.modificationTime * 1000 : item.modificationTime).toLocaleString()}
                     </Text>
                   </View>
                 </View>

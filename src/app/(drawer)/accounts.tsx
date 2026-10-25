@@ -10,7 +10,6 @@ import {
   Alert,
 } from 'react-native';
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '../../constants/theme';
 import { AccountRepository } from '../../database/repositories/accountRepository';
 import { AccountWithBalance } from '../../types/account';

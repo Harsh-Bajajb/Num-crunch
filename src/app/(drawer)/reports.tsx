@@ -28,7 +28,7 @@ export default function ReportsScreen() {
   const [generatingPdf, setGeneratingPdf] = useState(false);
   const [feedbackMessage, setFeedbackMessage] = useState('');
 
-  const loadReport = async () => {
+  const loadReport = useCallback(async () => {
     setLoading(true);
     setFeedbackMessage('');
     try {
@@ -67,12 +67,12 @@ export default function ReportsScreen() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [datePreset]);
 
   useFocusEffect(
     useCallback(() => {
       loadReport();
-    }, [datePreset])
+    }, [loadReport])
   );
 
   const handleGeneratePdf = async () => {

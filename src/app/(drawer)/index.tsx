@@ -194,7 +194,7 @@ export default function DashboardScreen() {
               <Ionicons name="receipt-outline" size={28} color={THEME.colors.textMuted} />
               <Text style={styles.emptyTitle}>No transactions recorded yet</Text>
               <Text style={styles.emptySubtitle}>
-                Tap the "+ RECORD" button above to log your first income or expense.
+                Tap the &quot;+ RECORD&quot; button above to log your first income or expense.
               </Text>
             </View>
           )}

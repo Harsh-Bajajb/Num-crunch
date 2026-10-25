@@ -13,27 +13,32 @@ export default function TransactionDetailModal() {
   const router = useRouter();
   const params = useLocalSearchParams<{ id: string }>();
 
+  const insets = useSafeAreaInsets();
+  const topInset = Math.max(insets.top, Platform.OS === 'android' ? (StatusBar.currentHeight || 28) : 0);
+
   const [transaction, setTransaction] = useState<TransactionWithDetails | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(params.id));
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
+    let active = true;
     if (params.id) {
-      loadDetails(params.id);
+      TransactionRepository.getById(params.id)
+        .then((tx) => {
+          if (!active) return;
+          setTransaction(tx);
+          setLoading(false);
+        })
+        .catch((e: any) => {
+          if (!active) return;
+          Alert.alert('Error', e.message);
+          setLoading(false);
+        });
     }
+    return () => {
+      active = false;
+    };
   }, [params.id]);
-
-  const loadDetails = async (id: string) => {
-    setLoading(true);
-    try {
-      const tx = await TransactionRepository.getById(id);
-      setTransaction(tx);
-    } catch (e: any) {
-      Alert.alert('Error', e.message);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleEdit = () => {
     if (!transaction) return;
@@ -93,9 +98,6 @@ export default function TransactionDetailModal() {
     : THEME.colors.textPrimary;
 
   const prefix = isIncome ? '+' : isTransfer ? '⇄ ' : '−';
-
-  const insets = useSafeAreaInsets();
-  const topInset = Math.max(insets.top, Platform.OS === 'android' ? (StatusBar.currentHeight || 28) : 0);
 
   return (
     <View style={styles.container}>

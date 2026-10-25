@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { View, Text, TouchableOpacity, ActivityIndicator, AppState, AppStateStatus, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, AppState, AppStateStatus, StyleSheet } from 'react-native';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import * as SplashScreen from 'expo-splash-screen';
 import { getDatabase } from '../database/db';
 import { SettingsRepository } from '../database/repositories/settingsRepository';
 import { PinLockOverlay } from '../components/PinLockOverlay';
+import { BrandLoader } from '../components/BrandLoader';
 import { THEME } from '../constants/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -38,7 +39,7 @@ export default function RootLayout() {
   };
 
   useEffect(() => {
-    init();
+    void Promise.resolve().then(init);
 
     // App state listener to re-lock upon returning from background
     const subscription = AppState.addEventListener('change', async (nextState: AppStateStatus) => {
@@ -70,7 +71,7 @@ export default function RootLayout() {
   if (!dbReady || checkingPin) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={THEME.colors.accent} />
+        <BrandLoader />
       </View>
     );
   }

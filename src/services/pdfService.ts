@@ -44,7 +44,6 @@ export class PdfService {
     const formattedIncome = formatPaise(data.total_income_paise);
     const formattedExpense = formatPaise(data.total_expense_paise);
     const formattedNet = formatPaise(data.net_savings_paise, { showSign: true });
-    const formattedTransfers = formatPaise(data.total_transfer_paise);
 
     const expenseCategoryRows = data.category_breakdown.map((cat) => `
       <tr>

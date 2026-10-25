@@ -94,4 +94,14 @@ export const MIGRATIONS: Migration[] = [
       }
     },
   },
+  {
+    version: 2,
+    description: 'Add optional expense purpose classification',
+    up: async (db) => {
+      await db.execAsync(`
+        ALTER TABLE transactions ADD COLUMN expense_purpose TEXT;
+        ALTER TABLE transactions ADD COLUMN people_count INTEGER;
+      `);
+    },
+  },
 ];

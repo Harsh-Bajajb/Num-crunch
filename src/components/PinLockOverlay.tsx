@@ -10,6 +10,14 @@ interface PinLockOverlayProps {
 }
 
 export function PinLockOverlay({ visible, onUnlocked }: PinLockOverlayProps) {
+  if (!visible) {
+    return null;
+  }
+
+  return <PinLockModal onUnlocked={onUnlocked} />;
+}
+
+function PinLockModal({ onUnlocked }: { onUnlocked: () => void }) {
   const [pin, setPin] = useState('');
   const [hasPinConfigured, setHasPinConfigured] = useState<boolean | null>(null);
   const [setupStep, setSetupStep] = useState<'create' | 'confirm'>('create');
@@ -17,42 +25,23 @@ export function PinLockOverlay({ visible, onUnlocked }: PinLockOverlayProps) {
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
-    if (visible) {
-      checkPinStatus();
-      setPin('');
-      setErrorMsg('');
-      setSetupStep('create');
-      setFirstPin('');
-    }
-  }, [visible]);
+    let active = true;
+    SettingsRepository.hasPin()
+      .then((configured) => {
+        if (active) {
+          setHasPinConfigured(configured);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setHasPinConfigured(false);
+        }
+      });
 
-  const checkPinStatus = async () => {
-    try {
-      const hasPin = await SettingsRepository.hasPin();
-      setHasPinConfigured(hasPin);
-    } catch {
-      setHasPinConfigured(false);
-    }
-  };
-
-  const handleKeyPress = (digit: string) => {
-    if (pin.length < 4) {
-      const nextPin = pin + digit;
-      setPin(nextPin);
-      setErrorMsg('');
-
-      if (nextPin.length === 4) {
-        processPin(nextPin);
-      }
-    }
-  };
-
-  const handleDelete = () => {
-    if (pin.length > 0) {
-      setPin(pin.slice(0, -1));
-      setErrorMsg('');
-    }
-  };
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const processPin = async (enteredPin: string) => {
     if (hasPinConfigured) {
@@ -87,7 +76,26 @@ export function PinLockOverlay({ visible, onUnlocked }: PinLockOverlayProps) {
     }
   };
 
-  if (!visible || hasPinConfigured === null) {
+  const handleKeyPress = (digit: string) => {
+    if (pin.length < 4) {
+      const nextPin = pin + digit;
+      setPin(nextPin);
+      setErrorMsg('');
+
+      if (nextPin.length === 4) {
+        processPin(nextPin);
+      }
+    }
+  };
+
+  const handleDelete = () => {
+    if (pin.length > 0) {
+      setPin(pin.slice(0, -1));
+      setErrorMsg('');
+    }
+  };
+
+  if (hasPinConfigured === null) {
     return null;
   }
 
@@ -106,7 +114,7 @@ export function PinLockOverlay({ visible, onUnlocked }: PinLockOverlayProps) {
   const topInset = Platform.OS === 'android' ? (StatusBar.currentHeight || 28) : 44;
 
   return (
-    <Modal visible={visible} animationType="fade" transparent={false}>
+    <Modal visible animationType="fade" transparent={false}>
       <View style={[styles.container, { paddingTop: topInset, paddingBottom: 24 }]}>
         <View style={styles.header}>
           <View style={styles.brandIcon}>

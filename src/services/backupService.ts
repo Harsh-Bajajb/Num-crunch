@@ -1,5 +1,4 @@
 import * as FileSystem from 'expo-file-system/legacy';
-import * as SQLite from 'expo-sqlite';
 import { closeDatabase, DB_NAME, getDatabase } from '../database/db';
 import { StorageService } from './storageService';
 

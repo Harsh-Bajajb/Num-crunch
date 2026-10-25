@@ -6,6 +6,7 @@ import {
   UpdateTransactionInput,
 } from '../../types/transaction';
 import { CategoryBreakdownItem } from '../../types/report';
+import { calculateExpenseSplit } from '../../utils/expenseClassification';
 
 export class TransactionRepository {
   private static baseSelectQuery = `
@@ -18,6 +19,8 @@ export class TransactionRepository {
       t.category_id,
       t.date,
       t.note,
+      t.expense_purpose,
+      t.people_count,
       t.created_at,
       t.updated_at,
       src_acc.name AS account_name,
@@ -103,6 +106,11 @@ export class TransactionRepository {
     if (!input.account_id) {
       throw new Error('Please select an account.');
     }
+    const expensePurpose = input.type === 'expense' ? (input.expense_purpose || 'myself') : null;
+    if (expensePurpose === 'shared' && (!Number.isInteger(input.people_count) || (input.people_count ?? 0) < 2)) {
+      throw new Error('A shared expense must include at least two people.');
+    }
+    if (expensePurpose) calculateExpenseSplit(input.amount_paise, expensePurpose, input.people_count ?? undefined);
     if (input.type === 'transfer') {
       if (!input.to_account_id) {
         throw new Error('Please select a destination account for the transfer.');
@@ -120,8 +128,8 @@ export class TransactionRepository {
     // Atomic execution
     await db.withTransactionAsync(async () => {
       await db.runAsync(
-        `INSERT INTO transactions (id, type, amount_paise, account_id, to_account_id, category_id, date, note, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO transactions (id, type, amount_paise, account_id, to_account_id, category_id, date, note, expense_purpose, people_count, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id,
           input.type,
@@ -131,6 +139,8 @@ export class TransactionRepository {
           categoryId,
           input.date,
           input.note?.trim() || null,
+          expensePurpose,
+          expensePurpose === 'shared' ? input.people_count ?? null : null,
           now,
           now,
         ]
@@ -153,6 +163,11 @@ export class TransactionRepository {
     if (!input.account_id) {
       throw new Error('Please select an account.');
     }
+    const expensePurpose = input.type === 'expense' ? (input.expense_purpose || 'myself') : null;
+    if (expensePurpose === 'shared' && (!Number.isInteger(input.people_count) || (input.people_count ?? 0) < 2)) {
+      throw new Error('A shared expense must include at least two people.');
+    }
+    if (expensePurpose) calculateExpenseSplit(input.amount_paise, expensePurpose, input.people_count ?? undefined);
     if (input.type === 'transfer') {
       if (!input.to_account_id) {
         throw new Error('Please select a destination account for the transfer.');
@@ -169,7 +184,7 @@ export class TransactionRepository {
     await db.withTransactionAsync(async () => {
       await db.runAsync(
         `UPDATE transactions
-         SET type = ?, amount_paise = ?, account_id = ?, to_account_id = ?, category_id = ?, date = ?, note = ?, updated_at = ?
+         SET type = ?, amount_paise = ?, account_id = ?, to_account_id = ?, category_id = ?, date = ?, note = ?, expense_purpose = ?, people_count = ?, updated_at = ?
          WHERE id = ?`,
         [
           input.type,
@@ -179,6 +194,8 @@ export class TransactionRepository {
           categoryId,
           input.date,
           input.note?.trim() || null,
+          expensePurpose,
+          expensePurpose === 'shared' ? input.people_count ?? null : null,
           now,
           input.id,
         ]

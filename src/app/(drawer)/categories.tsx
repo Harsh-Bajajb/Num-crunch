@@ -24,19 +24,19 @@ export default function CategoriesScreen() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
-  const loadCategories = async () => {
+  const loadCategories = useCallback(async () => {
     try {
       const items = await CategoryRepository.getAll(activeTab);
       setCategories(items);
     } catch (e) {
       console.error(e);
     }
-  };
+  }, [activeTab]);
 
   useFocusEffect(
     useCallback(() => {
       loadCategories();
-    }, [activeTab])
+    }, [loadCategories])
   );
 
   const onRefresh = async () => {

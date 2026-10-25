@@ -1,4 +1,5 @@
 export type TransactionType = 'income' | 'expense' | 'transfer';
+export type ExpensePurpose = 'myself' | 'others' | 'shared';
 
 export interface Transaction {
   id: string;
@@ -9,6 +10,8 @@ export interface Transaction {
   category_id: string | null;
   date: string; // YYYY-MM-DD
   note: string | null;
+  expense_purpose: ExpensePurpose | null;
+  people_count: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -31,6 +34,8 @@ export interface CreateTransactionInput {
   category_id?: string | null;
   date: string;
   note?: string | null;
+  expense_purpose?: ExpensePurpose | null;
+  people_count?: number | null;
 }
 
 export interface UpdateTransactionInput {
@@ -42,6 +47,8 @@ export interface UpdateTransactionInput {
   category_id?: string | null;
   date: string;
   note?: string | null;
+  expense_purpose?: ExpensePurpose | null;
+  people_count?: number | null;
 }
 
 export interface TransactionFilters {

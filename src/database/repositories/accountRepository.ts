@@ -1,5 +1,5 @@
 import { getDatabase } from '../db';
-import { Account, AccountWithBalance, CreateAccountInput, UpdateAccountInput } from '../../types/account';
+import { AccountWithBalance, CreateAccountInput, UpdateAccountInput } from '../../types/account';
 
 export class AccountRepository {
   /**

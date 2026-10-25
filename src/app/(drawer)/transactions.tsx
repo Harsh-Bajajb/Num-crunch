@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -13,11 +13,7 @@ import {
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '../../constants/theme';
-import { AccountRepository } from '../../database/repositories/accountRepository';
-import { CategoryRepository } from '../../database/repositories/categoryRepository';
 import { TransactionRepository } from '../../database/repositories/transactionRepository';
-import { AccountWithBalance } from '../../types/account';
-import { Category } from '../../types/category';
 import { TransactionType, TransactionWithDetails } from '../../types/transaction';
 import { Header } from '../../components/Header';
 import { TransactionRow } from '../../components/TransactionRow';
@@ -29,34 +25,14 @@ export default function TransactionsScreen() {
   const navigation = useNavigation<any>();
 
   const [transactions, setTransactions] = useState<TransactionWithDetails[]>([]);
-  const [accounts, setAccounts] = useState<AccountWithBalance[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   // Filters State
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedType, setSelectedType] = useState<TransactionType | 'all'>('all');
-  const [selectedAccountId, setSelectedAccountId] = useState<string>('all');
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
   const [selectedDatePreset, setSelectedDatePreset] = useState<PresetDateRange>('this_month');
-  const [showFilterDrawer, setShowFilterDrawer] = useState(false);
 
-  const fetchFiltersData = async () => {
-    try {
-      const [accs, cats] = await Promise.all([
-        AccountRepository.getAllWithBalances(),
-        CategoryRepository.getAll(),
-      ]);
-      setAccounts(accs);
-      setCategories(cats);
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  const loadTransactions = async () => {
-    setLoading(true);
+  const loadTransactions = useCallback(async () => {
     try {
       const { startDate, endDate } = getDateRangeFromPreset(selectedDatePreset);
 
@@ -64,24 +40,19 @@ export default function TransactionsScreen() {
         startDate: selectedDatePreset === 'all' ? undefined : startDate,
         endDate: selectedDatePreset === 'all' ? undefined : endDate,
         type: selectedType,
-        accountId: selectedAccountId === 'all' ? undefined : selectedAccountId,
-        categoryId: selectedCategoryId === 'all' ? undefined : selectedCategoryId,
         searchQuery: searchQuery.trim().length > 0 ? searchQuery.trim() : undefined,
       });
 
       setTransactions(items);
     } catch (e) {
       console.error('Failed to load transactions:', e);
-    } finally {
-      setLoading(false);
     }
-  };
+  }, [selectedDatePreset, selectedType, searchQuery]);
 
   useFocusEffect(
     useCallback(() => {
-      fetchFiltersData();
       loadTransactions();
-    }, [selectedDatePreset, selectedType, selectedAccountId, selectedCategoryId, searchQuery])
+    }, [loadTransactions])
   );
 
   const onRefresh = async () => {
@@ -110,7 +81,7 @@ export default function TransactionsScreen() {
         subtitle="ACTIVITY & LEDGER"
         onMenuPress={() => navigation.openDrawer()}
         rightActionIcon="add"
-        rightActionLabel="+ RECORD"
+        rightActionLabel="RECORD"
         onRightActionPress={() => router.push('/modal/transaction')}
       />
 
@@ -258,15 +229,18 @@ const styles = StyleSheet.create({
   dateFilterScroll: {
     marginHorizontal: THEME.spacing.lg,
     marginTop: 10,
-    maxHeight: 36,
+    flexGrow: 0,
+    height: 44,
   },
   dateChip: {
+    minHeight: 40,
     paddingHorizontal: 12,
     paddingVertical: 6,
     backgroundColor: THEME.colors.surfaceSubtle,
     borderWidth: 1,
     borderColor: THEME.colors.border,
     marginRight: 6,
+    justifyContent: 'center',
   },
   dateChipActive: {
     backgroundColor: THEME.colors.charcoal,

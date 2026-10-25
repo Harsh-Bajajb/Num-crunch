@@ -72,24 +72,24 @@ export default function CategoryModal() {
   const [errorMessage, setErrorMessage] = useState('');
 
   useEffect(() => {
+    let active = true;
     if (params.id) {
-      loadCategory(params.id);
+      CategoryRepository.getById(params.id)
+        .then((cat) => {
+          if (!active || !cat) return;
+          setName(cat.name);
+          setType(cat.type);
+          setIcon(cat.icon || ICONS[0]);
+          setColor(cat.color || COLORS[0]);
+        })
+        .catch((e: any) => {
+          if (active) setErrorMessage(e.message);
+        });
     }
+    return () => {
+      active = false;
+    };
   }, [params.id]);
-
-  const loadCategory = async (id: string) => {
-    try {
-      const cat = await CategoryRepository.getById(id);
-      if (cat) {
-        setName(cat.name);
-        setType(cat.type);
-        setIcon(cat.icon || ICONS[0]);
-        setColor(cat.color || COLORS[0]);
-      }
-    } catch (e: any) {
-      setErrorMessage(e.message);
-    }
-  };
 
   const handleSave = async () => {
     setErrorMessage('');

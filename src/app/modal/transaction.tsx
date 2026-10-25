@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -6,8 +6,8 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
-  Alert,
   KeyboardAvoidingView,
+  Keyboard,
   Platform,
   StatusBar,
 } from 'react-native';
@@ -39,19 +39,35 @@ export default function TransactionModal() {
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [dateStr, setDateStr] = useState(getTodayString());
   const [note, setNote] = useState('');
+  const [expensePurpose, setExpensePurpose] = useState<'myself' | 'others' | 'shared'>('myself');
+  const [peopleCount, setPeopleCount] = useState('2');
+  const scrollRef = useRef<ScrollView>(null);
+  const focusScrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shouldRevealBottomRef = useRef(false);
 
   const [accounts, setAccounts] = useState<AccountWithBalance[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
   useEffect(() => {
-    loadData();
+    const keyboardSubscription = Keyboard.addListener('keyboardDidShow', () => {
+      if (!shouldRevealBottomRef.current) return;
+      if (focusScrollTimer.current) clearTimeout(focusScrollTimer.current);
+      focusScrollTimer.current = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80);
+    });
+    return () => {
+      keyboardSubscription.remove();
+      if (focusScrollTimer.current) clearTimeout(focusScrollTimer.current);
+    };
   }, []);
 
-  const loadData = async () => {
-    setLoading(true);
+  const revealLowerFields = () => {
+    if (focusScrollTimer.current) clearTimeout(focusScrollTimer.current);
+    focusScrollTimer.current = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 300);
+  };
+
+  const loadData = useCallback(async () => {
     try {
       const [accs, cats] = await Promise.all([
         AccountRepository.getAllWithBalances(),
@@ -61,7 +77,7 @@ export default function TransactionModal() {
       setAccounts(accs);
       setCategories(cats);
 
-      if (!isEditing && accs.length > 0 && !accountId) {
+      if (!isEditing && accs.length > 0 && !params.initialAccountId) {
         setAccountId(accs[0].id);
         if (accs.length > 1) {
           setToAccountId(accs[1].id);
@@ -79,14 +95,18 @@ export default function TransactionModal() {
           setCategoryId(tx.category_id);
           setDateStr(tx.date);
           setNote(tx.note || '');
+          setExpensePurpose(tx.expense_purpose || 'myself');
+          setPeopleCount(String(tx.people_count || 2));
         }
       }
     } catch (err: any) {
       setErrorMessage(err.message);
-    } finally {
-      setLoading(false);
     }
-  };
+  }, [isEditing, params.id, params.initialAccountId]);
+
+  useEffect(() => {
+    void Promise.resolve().then(loadData);
+  }, [loadData]);
 
   const handleSave = async () => {
     setErrorMessage('');
@@ -117,6 +137,11 @@ export default function TransactionModal() {
       }
     }
 
+    if (type === 'expense' && expensePurpose === 'shared' && (!/^\d+$/.test(peopleCount) || Number(peopleCount) < 2)) {
+      setErrorMessage('Enter a valid people count of at least 2.');
+      return;
+    }
+
     setSaving(true);
     try {
       if (isEditing && params.id) {
@@ -129,6 +154,8 @@ export default function TransactionModal() {
           category_id: type === 'transfer' ? null : categoryId,
           date: dateStr,
           note,
+          expense_purpose: type === 'expense' ? expensePurpose : null,
+          people_count: type === 'expense' && expensePurpose === 'shared' ? Number(peopleCount) : null,
         });
       } else {
         await TransactionRepository.create({
@@ -139,6 +166,8 @@ export default function TransactionModal() {
           category_id: type === 'transfer' ? null : categoryId,
           date: dateStr,
           note,
+          expense_purpose: type === 'expense' ? expensePurpose : null,
+          people_count: type === 'expense' && expensePurpose === 'shared' ? Number(peopleCount) : null,
         });
       }
       router.back();
@@ -159,7 +188,7 @@ export default function TransactionModal() {
   return (
     <KeyboardAvoidingView
       style={styles.keyboardContainer}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <View style={styles.container}>
         {/* Modal Top Bar */}
@@ -179,7 +208,7 @@ export default function TransactionModal() {
           </TouchableOpacity>
         </View>
 
-        <ScrollView style={styles.scrollArea} contentContainerStyle={styles.scrollContent}>
+        <ScrollView ref={scrollRef} style={styles.scrollArea} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           {errorMessage ? (
             <View style={styles.errorBox}>
               <Ionicons name="alert-circle-outline" size={16} color={THEME.colors.expense} />
@@ -198,6 +227,7 @@ export default function TransactionModal() {
                   onPress={() => {
                     setType(t);
                     setCategoryId(null);
+                    if (t !== 'expense') { setExpensePurpose('myself'); setPeopleCount('2'); }
                   }}
                 >
                   <Text style={[styles.typeBtnText, active && styles.typeBtnTextActive]}>
@@ -318,6 +348,23 @@ export default function TransactionModal() {
             </View>
           )}
 
+          {type === 'expense' && (
+            <View style={styles.sectionCard}>
+              <Text style={styles.fieldLabel}>SPENT FOR</Text>
+              <View style={styles.purposeRow}>
+                {(['myself', 'others', 'shared'] as const).map((purpose) => (
+                  <TouchableOpacity key={purpose} style={[styles.purposeButton, expensePurpose === purpose && styles.purposeButtonActive]} onPress={() => setExpensePurpose(purpose)}>
+                    <Text style={[styles.purposeText, expensePurpose === purpose && styles.purposeTextActive]}>{purpose === 'myself' ? 'Myself' : purpose === 'others' ? 'Others' : 'Shared'}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              {expensePurpose === 'shared' && <>
+                <Text style={[styles.fieldLabel, { marginTop: 12 }]}>PEOPLE INCLUDING YOU</Text>
+                <TextInput style={styles.dateInput} value={peopleCount} onChangeText={setPeopleCount} keyboardType="number-pad" placeholder="2" />
+              </>}
+            </View>
+          )}
+
           {/* Date Selector */}
           <View style={styles.sectionCard}>
             <Text style={styles.fieldLabel}>DATE (YYYY-MM-DD)</Text>
@@ -327,12 +374,14 @@ export default function TransactionModal() {
                 value={dateStr}
                 onChangeText={setDateStr}
                 placeholder="YYYY-MM-DD"
+                onFocus={() => { shouldRevealBottomRef.current = true; revealLowerFields(); }}
+                onBlur={() => { shouldRevealBottomRef.current = false; }}
               />
               <TouchableOpacity
                 style={[styles.quickDateBtn, dateStr === getTodayString() && styles.quickDateBtnActive]}
                 onPress={() => setDateStr(getTodayString())}
               >
-                <Text style={styles.quickDateText}>Today</Text>
+                <Text style={[styles.quickDateText, dateStr === getTodayString() && styles.quickDateTextActive]}>Today</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -347,6 +396,10 @@ export default function TransactionModal() {
               value={note}
               onChangeText={setNote}
               maxLength={120}
+              multiline
+              onFocus={() => { shouldRevealBottomRef.current = true; revealLowerFields(); }}
+              onBlur={() => { shouldRevealBottomRef.current = false; }}
+              textAlignVertical="top"
             />
           </View>
         </ScrollView>
@@ -404,7 +457,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: THEME.spacing.lg,
-    paddingBottom: 40,
+    paddingBottom: 48,
   },
   errorBox: {
     flexDirection: 'row',
@@ -602,6 +655,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: THEME.colors.textPrimary,
   },
+  quickDateTextActive: { color: '#FFFFFF' },
+  purposeRow: { flexDirection: 'row', gap: 8 },
+  purposeButton: { flex: 1, minHeight: 40, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: THEME.colors.border, backgroundColor: THEME.colors.surfaceSubtle },
+  purposeButtonActive: { backgroundColor: THEME.colors.charcoal, borderColor: THEME.colors.charcoal },
+  purposeText: { fontSize: 11, fontWeight: '700', color: THEME.colors.textPrimary },
+  purposeTextActive: { color: '#FFFFFF' },
   noteInput: {
     borderWidth: 1,
     borderColor: THEME.colors.border,
@@ -610,5 +669,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: THEME.colors.textPrimary,
     marginTop: 4,
+    minHeight: 72,
   },
 });

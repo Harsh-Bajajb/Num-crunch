@@ -1,179 +1,100 @@
-# Personal Finance Tracker — V1
+# NumCrunch
 
-An **Android-first, offline personal finance tracker** built using Expo, React Native, TypeScript, and SQLite.
+NumCrunch is an offline-first personal finance tracker built with Expo SDK 57, React Native, TypeScript, Expo Router, and SQLite. It is designed for mobile use and stores financial data on the device.
 
----
+## Features
 
-## 1. Design & Aesthetic Principles
+- Track income, expenses, and account-to-account transfers across cash, bank, savings, credit, and investment accounts.
+- Store money as integer paise to avoid floating-point rounding errors.
+- View account balances, net worth, monthly income and spending, recent activity, and a 14-day spending chart.
+- Search and filter the transaction ledger by account, category, type, and date range.
+- Classify expenses as personal, for others, or shared; shared expenses can record the number of people.
+- Create custom income and expense categories.
+- Review spending reports, savings rate, and category breakdowns; export reports as PDFs.
+- Export and restore SQLite database backups, with integrity validation before restore.
+- Protect the app with an optional four-digit PIN. The PIN is salted and hashed locally.
 
-Inspired by minimalist financial interfaces, the design features:
-- **Refined Warm Palette:** Paper-tone light canvas (`#F5F6F3`), crisp surface containers (`#FFFFFF`), subtle dividers (`#E1E4DE`), with a restrained financial accent (`#564CE0`), mint emerald for income (`#156542`), and dark charcoal (`#171918`) for high-contrast primary actions.
-- **Tabular Figures & Scannability:** All monetary figures use `font-variant-numeric: tabular-nums` for effortless vertical scanning. Tracked uppercase eyebrows provide clear context without visual noise.
-- **Purposeful Geometry:** Distinctive rectangular and micro-curved containers with crisp borders, avoiding generic rounded bubble buttons.
+Transfers update both accounts atomically and are excluded from income and expense totals. The app does not use cloud sync; backups are the way to move data between devices.
 
----
+## Tech stack
 
-## 2. Core Architecture & Financial Data Integrity
+- Expo SDK 57 / React Native 0.86 / React 19
+- Expo Router with file-based routes in `src/app/`
+- `expo-sqlite` with versioned migrations (current schema version: 2)
+- TypeScript 6
 
-### Integer Paise Arithmetic
-- To eliminate IEEE 754 floating-point rounding errors (e.g., `0.1 + 0.2 = 0.30000000000000004`), **all currency values are strictly stored and computed as 64-bit integer paise** (1 Rupee = 100 paise; e.g., ₹1,248.50 is stored as `124850`).
+## Requirements
 
-### Atomic Transfers
-- Transfers between accounts deduct from the source account and credit the destination account within a single SQLite transaction (`db.withTransactionAsync`).
-- **Transfers are strictly excluded from total income and total expenses**, guaranteeing accurate cash-flow metrics.
+- Node.js 20 or newer
+- npm (the repository includes `package-lock.json`)
+- For native development builds: Android Studio/Android SDK or Xcode and macOS, as appropriate
 
-### Versioned SQLite Schema Migrations
-- Managed via `PRAGMA user_version` and a versioned migration runner (`src/database/migrations.ts`):
-  - `accounts`: ID, name, type, opening balance (paise), color tag, timestamps.
-  - `categories`: ID, name, type (`income` | `expense`), icon, color, system default flag.
-  - `transactions`: ID, type (`income` | `expense` | `transfer`), amount in paise, account IDs, category ID, date (`YYYY-MM-DD`), note, timestamps.
-  - `settings`: Key-value store for PIN hash, salt, and storage preferences.
+## Install and run
 
----
-
-## 3. Implemented Features (V1)
-
-- 🔒 **PIN-Protected Security:**
-  - Zero-dependency SHA-256 with random 16-character salt for offline privacy.
-  - Re-locks automatically on startup and when returning from background.
-  - Change and manage PIN in Settings without biometrics or cloud dependencies.
-- 💳 **Multiple Accounts with Opening Balances:**
-  - Create, view, edit, and delete accounts (Bank, Cash, Savings, Credit, Investment).
-  - Dynamic balance aggregation: `Opening Balance + Income - Expenses - Transfers Out + Transfers In`.
-  - Protection preventing deletion of accounts with active transactions.
-- 💸 **Income & Expense Transactions:**
-  - Record, view, edit, and delete transactions with real-time validation.
-  - Fast search, filter by account, category, type (`income`, `expense`, `transfer`), and date range.
-- 🏷️ **Customizable Categories:**
-  - Preloaded system categories with support for custom income/expense categories, custom icons, and color badges.
-- 📊 **Dashboard & Cash Flow Visuals:**
-  - Combined net worth card, 3-column month-to-date split summary (Income, Spent, Net).
-  - Dynamic 14-day spending bar chart.
-  - Recent transactions ledger with quick-action links.
-- 📈 **Reports & PDF Generation:**
-  - Spending statistics, savings rate percentage, category distribution breakdown.
-  - One-tap PDF export using `expo-print` formatted with clean tables and typography.
-- 💾 **Local Backup & Safe Restore:**
-  - Standalone SQLite `.db` database dump with `PRAGMA integrity_check`.
-  - Safe restore engine verifies the SQLite 3 magic header and schema integrity prior to replacement.
-  - Android Storage Access Framework (SAF) integration exporting to:
-    - `Documents/PersonalFinanceTracker/Reports/`
-    - `Documents/PersonalFinanceTracker/Backups/`
-
----
-
-## 4. Project Structure
-
-```
-src/
-├── app/
-│   ├── _layout.tsx               # Root stack, database init, PIN lock listener
-│   ├── (drawer)/
-│   │   ├── _layout.tsx           # Drawer navigation layout
-│   │   ├── index.tsx             # Dashboard
-│   │   ├── transactions.tsx      # Transaction history & ledger
-│   │   ├── accounts.tsx          # Accounts portfolio
-│   │   ├── categories.tsx        # Categories manager
-│   │   ├── reports.tsx           # Reports & PDF generation
-│   │   ├── backup.tsx            # Local backup & restore center
-│   │   └── settings.tsx          # PIN security & financial engine details
-│   └── modal/
-│       ├── transaction.tsx       # Add / Edit Transaction modal
-│       ├── account.tsx           # Add / Edit Account modal
-│       ├── category.tsx          # Add / Edit Category modal
-│       └── transaction-detail.tsx# Transaction details with delete confirmation
-├── components/
-│   ├── Header.tsx                # Distinctive top app bar
-│   ├── MetricCard.tsx            # Net worth card & 3-column cash flow grid
-│   ├── CashFlowChart.tsx         # Custom bar chart for daily spending
-│   ├── TransactionRow.tsx        # Item row with category badge & tabular amount
-│   ├── AccountCard.tsx           # Account balance summary card
-│   ├── CustomDrawerContent.tsx   # Custom sidebar drawer
-│   └── PinLockOverlay.tsx        # 4-digit numeric unlock keypad & setup overlay
-├── constants/
-│   ├── theme.ts                  # Design system tokens, colors, typography
-│   └── categories.ts             # Default seed categories
-├── database/
-│   ├── db.ts                     # expo-sqlite connection & migration runner
-│   ├── migrations.ts             # Version 1 schema and seed scripts
-│   └── repositories/
-│       ├── accountRepository.ts
-│       ├── categoryRepository.ts
-│       ├── transactionRepository.ts
-│       └── settingsRepository.ts
-├── services/
-│   ├── storageService.ts         # Android SAF & local document directory
-│   ├── pdfService.ts             # expo-print HTML statement generator
-│   └── backupService.ts          # SQLite dump & safe integrity restore
-├── types/
-│   ├── account.ts
-│   ├── category.ts
-│   ├── transaction.ts
-│   └── report.ts
-└── utils/
-    ├── currency.ts               # Integer paise conversion & formatting
-    ├── date.ts                   # Date ranges & display helpers
-    └── pin.ts                    # SHA-256 + salt security helpers
-```
-
----
-
-## 5. Setup & Running Instructions
-
-### Prerequisites
-- Node.js (v20+ or v22 LTS recommended)
-- npm or yarn
-
-### Installation
 ```bash
 npm install
+npx expo start
 ```
 
-### Run Locally on Android
+Use the Expo CLI prompts to open the app on an available device or simulator. To start a platform-specific development session:
+
 ```bash
-npx expo run:android
-# or to start Metro bundler for Expo Go / Dev Client:
 npm run android
-```
-
-### Run on iOS Simulator (macOS)
-```bash
 npm run ios
-```
-
-### Run Web Preview
-```bash
 npm run web
 ```
 
-### Run Verification Test Suite
-A comprehensive test suite verifies currency precision, transfer atomicity, PIN hashing, and SQLite header validation:
+The project uses native modules including SQLite, so Expo Go may not include everything needed for all features. Create a development build for a complete native experience:
+
 ```bash
+npx expo run:android
+# On macOS:
+npx expo run:ios
+```
+
+## Checks
+
+```bash
+npx expo lint
+npx tsc --noEmit
 node scripts/test-core.mjs
 ```
 
-### TypeScript Validation
+## Android builds with EAS
+
+The EAS profiles are defined in `eas.json`. `preview` creates an installable APK, and `production` creates an Android App Bundle.
+
 ```bash
-npx tsc --noEmit
+npx eas-cli build --profile preview --platform android
+npx eas-cli build --profile production --platform android
 ```
 
----
+To rename a downloaded APK using the repository helper on Windows:
 
-## 6. Verification & Test Summary
+```bash
+npm run apk:rename
+```
 
-| Test Area | Scope | Status |
-| :--- | :--- | :--- |
-| **Integer Paise Math** | 0.1 + 0.2 float precision safety, string-to-paise, formatted INR output | **PASSED** |
-| **Transfer Accounting** | Multi-account transfers, atomic deduction/addition, excluded from income/expense | **PASSED** |
-| **PIN Cryptography** | Salt generation, SHA-256 hashing, rejection of incorrect PINs | **PASSED** |
-| **SQLite Header Check** | Validation of standard SQLite 3 magic header, rejection of corrupt files | **PASSED** |
-| **TypeScript Compilation** | Full strict type checking across all screens, repositories, and services | **PASSED** |
-| **Expo Router Static Export** | All 20 application routes bundled with zero errors | **PASSED** |
+## Project structure
 
----
+```text
+src/
+├── app/                  # Expo Router screens and modal routes
+├── components/           # Reusable interface components
+├── constants/            # Theme and default categories
+├── database/             # SQLite setup, migrations, and repositories
+├── hooks/                # React hooks
+├── services/             # Backup, storage, and PDF export
+├── types/                # Domain types
+└── utils/                # Currency, dates, PIN, and expense split helpers
+assets/Logos/             # App icon, splash art, and brand assets
+scripts/                  # Verification and APK helper scripts
+```
 
-## 7. Known Limitations (V1 Scope)
+## Data and privacy
 
-1. **No Cloud Sync or Multi-Device Pairing:** Designed strictly offline-first. To move data between devices, use the SQLite Backup export and restore feature.
-2. **Android SAF Directory Selection:** On Android emulators without a file manager app or virtual SD card, fallback directory storage (`PersonalFinanceTracker/`) is automatically utilized.
-3. **Budgeting & Recurring Schedules:** Explicitly scoped out of V1; database schema and repositories are structured to easily support recurring transactions in V2 without schema breaks.
+Transaction and account data is stored in a local SQLite database on the device. This app does not provide cloud synchronization. Keep a backup in a safe location before changing devices or reinstalling the app.
+
+## Expo documentation
+
+This project uses Expo SDK 57. Use the [SDK 57 documentation](https://docs.expo.dev/versions/v57.0.0/) when checking Expo package APIs and configuration.

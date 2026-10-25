@@ -50,24 +50,24 @@ export default function AccountModal() {
   const [errorMessage, setErrorMessage] = useState('');
 
   useEffect(() => {
+    let active = true;
     if (params.id) {
-      loadAccount(params.id);
+      AccountRepository.getById(params.id)
+        .then((acc) => {
+          if (!active || !acc) return;
+          setName(acc.name);
+          setType(acc.type);
+          setOpeningBalanceStr((acc.opening_balance_paise / 100).toFixed(2));
+          setColor(acc.color || SWATCH_COLORS[0]);
+        })
+        .catch((e: any) => {
+          if (active) setErrorMessage(e.message);
+        });
     }
+    return () => {
+      active = false;
+    };
   }, [params.id]);
-
-  const loadAccount = async (id: string) => {
-    try {
-      const acc = await AccountRepository.getById(id);
-      if (acc) {
-        setName(acc.name);
-        setType(acc.type);
-        setOpeningBalanceStr((acc.opening_balance_paise / 100).toFixed(2));
-        setColor(acc.color || SWATCH_COLORS[0]);
-      }
-    } catch (e: any) {
-      setErrorMessage(e.message);
-    }
-  };
 
   const handleSave = async () => {
     setErrorMessage('');
