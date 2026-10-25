@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Rect } from 'react-native-svg';
 import { THEME } from '../constants/theme';
 
@@ -48,7 +48,6 @@ export function BrandLoader() {
           <AnimatedRect x={70} y={42} width={12} height={48} rx={3} fill={THEME.colors.background} opacity={reveal(0.54, 0.8)} />
         </Svg>
       </Animated.View>
-      <Text style={styles.label}>NUMCRUNCH</Text>
     </View>
   );
 }
@@ -63,12 +62,5 @@ const styles = StyleSheet.create({
   mark: {
     width: 120,
     height: 120,
-  },
-  label: {
-    marginTop: 16,
-    color: THEME.colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 2,
   },
 });

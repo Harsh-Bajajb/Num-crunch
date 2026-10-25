@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { View, Text, TouchableOpacity, AppState, AppStateStatus, StyleSheet } from 'react-native';
@@ -13,6 +13,7 @@ import { THEME } from '../constants/theme';
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
+  const didHideSplash = useRef(false);
   const [dbReady, setDbReady] = useState(false);
   const [isLocked, setIsLocked] = useState(false);
   const [checkingPin, setCheckingPin] = useState(true);
@@ -34,8 +35,13 @@ export default function RootLayout() {
       setInitError(e?.message || 'Database initialization failed.');
     } finally {
       setCheckingPin(false);
-      SplashScreen.hideAsync().catch(() => {});
     }
+  };
+
+  const hideNativeSplash = () => {
+    if (didHideSplash.current) return;
+    didHideSplash.current = true;
+    SplashScreen.hideAsync().catch(() => {});
   };
 
   useEffect(() => {
@@ -58,7 +64,7 @@ export default function RootLayout() {
 
   if (initError) {
     return (
-      <View style={styles.errorContainer}>
+      <View style={styles.errorContainer} onLayout={hideNativeSplash}>
         <Text style={styles.errorTitle}>Database Error</Text>
         <Text style={styles.errorSub}>{initError}</Text>
         <TouchableOpacity style={styles.retryBtn} onPress={init} activeOpacity={0.8}>
@@ -70,7 +76,7 @@ export default function RootLayout() {
 
   if (!dbReady || checkingPin) {
     return (
-      <View style={styles.loadingContainer}>
+      <View style={styles.loadingContainer} onLayout={hideNativeSplash}>
         <BrandLoader />
       </View>
     );
@@ -78,7 +84,7 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics} style={styles.root}>
-      <View style={styles.root}>
+      <View style={styles.root} onLayout={hideNativeSplash}>
         <StatusBar style="dark" />
         <Stack
           screenOptions={{
