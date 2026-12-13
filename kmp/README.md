@@ -1,13 +1,24 @@
-# NumCrunch Kotlin Multiplatform migration
+# NumCrunch Kotlin Multiplatform
 
-This is the parallel Kotlin Multiplatform application workspace. The Expo application remains available during the staged migration, and the existing Express/PostgreSQL API remains the backend.
+This folder contains the staged Kotlin Multiplatform port. The existing Expo app and Express/PostgreSQL service remain in the repository.
 
-The first KMP slice has shared Compose UI for Android and iOS and working overview, account-list, transaction-list, and add-transaction screens. The Android debug APK builds successfully. The iOS SwiftUI host and Xcode project are scaffolded, but need validation on macOS with Xcode.
+## Android status
 
-This is not yet a feature-complete replacement. The new screens currently use in-memory sample data. Local SQLite persistence, account/category CRUD, reports, PIN lock, auth/session storage, incremental sync, backup/export, and migration of existing on-device Expo databases still need to be ported before the Expo app can be retired. SMS import was intentionally removed.
+- Compose screens use the existing NumCrunch visual style and persist accounts, categories, transactions, reports, and local settings in SQLite.
+- Email/password sign-in and token refresh use the existing `/api/v1/auth` API. Android keeps the session encrypted with the Android Keystore.
+- Cross-device sync pushes local changes and pulls server changes. Settings shows pending changes and lets the user choose a local or cloud version when a record conflicts.
+- The PIN uses four separate digit fields and is stored as a salted hash on the device.
+- **Scan bank messages** requests Android SMS read permission, scans up to the 500 most recent inbox messages, and lists only messages parsed as supported INR income or expense transactions. Selecting a result opens an editable review form with suggested account/category, amount, merchant, date, and an optional comment. Saving a reviewed message prevents importing it again.
+- SMS parser source is attributed and licensed in [`parser-core/NOTICE.md`](parser-core/NOTICE.md) and [`parser-core/LICENSE`](parser-core/LICENSE).
 
-## Build
+The SMS scan is on demand; it does not monitor incoming messages in the background. SMS access is limited to Android. The iOS target remains paused and its cloud/SMS platform implementations are not complete.
 
-Open this directory in current Android Studio with the Kotlin Multiplatform plugin, or run `gradlew.bat :composeApp:assembleDebug` after installing a compatible JDK and Android SDK. iOS builds require macOS and Xcode.
+## Build Android debug APK
 
-The KMP toolchain setup and target layout follow the [official Kotlin Multiplatform quickstart](https://kotlinlang.org/docs/multiplatform/quickstart.html).
+With a compatible JDK and Android SDK installed:
+
+```powershell
+./gradlew.bat :composeApp:assembleDebug
+```
+
+The APK is written to `composeApp/build/outputs/apk/debug/composeApp-debug.apk`.
