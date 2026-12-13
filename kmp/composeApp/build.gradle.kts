@@ -56,8 +56,8 @@ android {
         applicationId = "com.numcrunch.tracker.kmp"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 10500
+        versionName = "1.5.0"
         buildConfigField("String", "API_BASE_URL", "\"$escapedApiBase\"")
         manifestPlaceholders["usesCleartextTraffic"] = "false"
     }

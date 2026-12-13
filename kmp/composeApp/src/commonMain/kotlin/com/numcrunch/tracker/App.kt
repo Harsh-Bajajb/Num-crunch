@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -211,6 +214,7 @@ fun App(smsParser: ((String, String) -> ParsedSmsTransaction?)? = null,smsCandid
                         initialTransaction = editTransaction,
                         accounts = accounts,
                         categories = categories,
+                        onCreateCategory = { name,type -> store.saveCategory(null,name,type,if(type=="income") "#156542" else "#564CE0"); refresh(); if(cloudSession!=null) syncNow() },
                         onSaveTransaction = { type, accountId, toAccountId, categoryId, note, amount, date, purpose, people ->
                             store.saveTransaction(editTransaction?.id,type,amount,accountId,toAccountId,categoryId,date,note,purpose,people)
                             selectedSmsCandidate?.let { store.markSmsImported(it.id);importedSmsIds=importedSmsIds+it.id }
@@ -464,17 +468,16 @@ private fun NetWorthCard(balance: Long, accountCount: Int) {
 
 @Composable
 private fun QuickAction(icon: String, label: String, bg: Color, fg: Color, onClick: () -> Unit, modifier: Modifier, borderColor: Color = bg) {
-    Row(
-        modifier.height(46.dp).background(bg).clickable(onClick = onClick).padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+    Surface(
+        modifier = modifier.height(46.dp).clickable(onClick = onClick),
+        color = bg,
+        border = BorderStroke(1.dp, borderColor),
+        shape = RoundedCornerShape(0.dp),
     ) {
-        Surface(color = Color.Transparent, border = BorderStroke(1.dp, borderColor), shape = RoundedCornerShape(0.dp)) {
-            Row(Modifier.fillMaxSize().background(bg).padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                Text(icon, fontSize = 16.sp, color = fg, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(5.dp))
-                Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = fg, letterSpacing = .2.sp, maxLines = 1, overflow = TextOverflow.Clip)
-            }
+        Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Text(icon, fontSize = 16.sp, color = fg, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(5.dp))
+            Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = fg, letterSpacing = .2.sp, maxLines = 1, overflow = TextOverflow.Clip)
         }
     }
 }
@@ -956,6 +959,7 @@ private fun AddTransactionScreen(
     initialTransaction: FinanceTransaction?,
     accounts: List<FinanceAccount>,
     categories: List<FinanceCategory>,
+    onCreateCategory: suspend (String,String)->Unit,
     onSaveTransaction: suspend (String, String, String?, String?, String, Long, String, String?, Int?) -> Unit,
     onCancel: () -> Unit,
     onSaved: () -> Unit,
@@ -972,6 +976,8 @@ private fun AddTransactionScreen(
     var people by remember { mutableStateOf("2") }
     var error by remember { mutableStateOf<String?>(null) }
     var showSmsImport by remember { mutableStateOf(false) }
+    var showCategoryDialog by remember { mutableStateOf(false) }
+    var customCategoryName by remember { mutableStateOf("") }
     var smsSender by remember { mutableStateOf("") }
     var smsBody by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
@@ -979,7 +985,7 @@ private fun AddTransactionScreen(
     Column(Modifier.fillMaxSize().background(Ui.background)) {
         Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             SquareButton("×", onCancel)
-            Text("${if(initialTransaction==null) "RECORD" else "EDIT"} ${type.uppercase()}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ui.primary)
+            Text(if(initialTransaction==null) "RECORD TRANSACTION" else "EDIT TRANSACTION", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ui.primary, maxLines = 1)
             Box(Modifier.height(36.dp).background(Ui.charcoal).clickable {
                 val paise = amount.toDoubleOrNull()?.let { (it * 100).toLong() }
                 if (accountId.isBlank() || paise == null || paise <= 0) error = "Choose an account and enter a valid amount."
@@ -995,24 +1001,44 @@ private fun AddTransactionScreen(
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (error != null) Text(error!!, color = Ui.expense, fontSize = 12.sp)
             if(smsDraft!=null) Text("Review the detected details, choose another account or category if needed, and add a comment before saving.",fontSize=12.sp,color=Ui.secondary)
-            FormSection("TRANSACTION TYPE") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("expense" to Ui.expense,"income" to Ui.income,"transfer" to Ui.transfer).forEach { (value,color) -> FormChoice(value.uppercase(),type==value,color) { type=value; categoryId=null } }
+            TransactionTypeSelector(type) { type=it; categoryId=null }
+            FormSection("AMOUNT (₹)") {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text("₹",fontSize=34.sp,fontWeight=FontWeight.Medium,color=Ui.primary)
+                    Spacer(Modifier.width(8.dp))
+                    BasicTextField(
+                        value=amount,
+                        onValueChange={amount=it.filter { ch -> ch.isDigit() || ch=='.' }.take(12)},
+                        singleLine=true,
+                        keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),
+                        textStyle=TextStyle(fontSize=34.sp,fontWeight=FontWeight.Medium,color=Ui.primary),
+                        cursorBrush=SolidColor(Ui.accent),
+                        decorationBox={ inner -> Box { if(amount.isEmpty()) Text("0.00",fontSize=34.sp,color=Ui.muted); inner() } },
+                        modifier=Modifier.fillMaxWidth(),
+                    )
                 }
             }
             FormSection(if(type=="transfer") "FROM ACCOUNT" else "ACCOUNT") {
-                ChoiceList(accounts.map { it.id to it.name },accountId) { accountId=it }
+                AccountChipList(accounts,accountId) { accountId=it }
             }
             if(type=="transfer") FormSection("TO ACCOUNT") { ChoiceList(accounts.filter { it.id!=accountId }.map { it.id to it.name },toAccountId.orEmpty()) { toAccountId=it } }
-            if(type!="transfer") FormSection("CATEGORY") { ChoiceList(selectedCategories.map { it.id to it.name },categoryId.orEmpty(),allowEmpty=true) { categoryId=it.ifBlank { null } } }
-            FormSection(if(smsDraft!=null) "MERCHANT / DESCRIPTION" else "DESCRIPTION / NOTE") { NumCrunchField(title, { title = it }, if(smsDraft!=null) "Detected merchant" else "e.g. Groceries, monthly salary") }
-            if(smsDraft!=null) FormSection("COMMENT (OPTIONAL)") { NumCrunchField(smsComment,{smsComment=it},"Add your comment") }
-            FormSection("AMOUNT (₹)") { NumCrunchField(amount, { amount = it }, "0.00", KeyboardType.Decimal) }
-            FormSection("DATE (YYYY-MM-DD)") { NumCrunchField(date,{date=it},"${todayDate()}") }
+            if(type!="transfer") FormSection("CATEGORY", headerAction="+ Custom Category", onHeaderAction={ customCategoryName="";showCategoryDialog=true }) {
+                CategoryGrid(selectedCategories,categoryId) { categoryId=it }
+                Spacer(Modifier.height(8.dp))
+                Row { FormChoice("UNCATEGORIZED",categoryId.isNullOrBlank(),Ui.accent) { categoryId=null } }
+            }
             if(type=="expense") FormSection("EXPENSE PURPOSE") {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("myself","others","shared").forEach { FormChoice(it.uppercase(),purpose==it,Ui.accent) { purpose=it } } }
+                SegmentedSelection(listOf("Myself" to "myself","Others" to "others","Shared" to "shared"),purpose) { purpose=it }
                 if(purpose=="shared") NumCrunchField(people,{people=it},"Number of people",KeyboardType.Number)
             }
+            FormSection("DATE (YYYY-MM-DD)") {
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { NumCrunchField(date,{date=it},todayDate()) }
+                    FormAction("TODAY",Modifier.width(76.dp)) { date=todayDate() }
+                }
+            }
+            FormSection(if(smsDraft!=null) "MERCHANT / DESCRIPTION" else "DESCRIPTION / NOTE") { NumCrunchField(title, { title = it }, if(smsDraft!=null) "Detected merchant" else "e.g. Groceries, monthly salary") }
+            if(smsDraft!=null) FormSection("COMMENT (OPTIONAL)") { NumCrunchField(smsComment,{smsComment=it},"Add your comment") }
             if (smsParser != null) {
                 TextButton(onClick = { showSmsImport = !showSmsImport }) { Text(if (showSmsImport) "Hide bank SMS import" else "Fill from bank SMS", color = Ui.accent) }
                 if (showSmsImport) {
@@ -1034,6 +1060,16 @@ private fun AddTransactionScreen(
             }
             Spacer(Modifier.height(20.dp))
         }
+        if(showCategoryDialog) androidx.compose.material3.AlertDialog(
+            onDismissRequest={showCategoryDialog=false},
+            title={Text("Create category")},
+            text={OutlinedTextField(customCategoryName,{customCategoryName=it},singleLine=true,placeholder={Text("Category name")})},
+            confirmButton={TextButton(onClick={
+                val name=customCategoryName.trim()
+                if(name.isNotEmpty()) scope.launch { runCatching { onCreateCategory(name,type) }.onFailure { error=it.message ?: "Could not create category." };showCategoryDialog=false }
+            }) { Text("ADD") }},
+            dismissButton={TextButton(onClick={showCategoryDialog=false}) { Text("CANCEL") }},
+        )
     }
 }
 
@@ -1042,6 +1078,75 @@ private fun ChoiceList(options: List<Pair<String,String>>,selected: String,allow
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         if(allowEmpty) FormChoice("UNCATEGORIZED",selected.isBlank(),Ui.accent) { onSelect("") }
         options.forEach { (id,label) -> FormChoice(label,selected==id,Ui.accent) { onSelect(id) } }
+    }
+}
+
+@Composable
+private fun TransactionTypeSelector(selected:String,onSelect:(String)->Unit) {
+    Surface(Modifier.fillMaxWidth(),color=Ui.surfaceSubtle,shape=RoundedCornerShape(0.dp),border=BorderStroke(1.dp,Ui.border)) {
+        Row(Modifier.padding(4.dp)) {
+            listOf("expense" to Ui.expense,"income" to Ui.income,"transfer" to Ui.transfer).forEach { (type,color) ->
+                val active=selected==type
+                Box(Modifier.weight(1f).height(48.dp).then(if(active) Modifier.background(Ui.surface).clickable { onSelect(type) } else Modifier.clickable { onSelect(type) }),contentAlignment=Alignment.Center) {
+                    if(active) Surface(Modifier.fillMaxSize(),color=Ui.surface,shape=RoundedCornerShape(0.dp),border=BorderStroke(1.dp,Ui.border)) {}
+                    Text(type.uppercase(),fontSize=11.sp,fontWeight=if(active) FontWeight.SemiBold else FontWeight.Normal,color=if(active) color else Ui.secondary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountChipList(accounts:List<FinanceAccount>,selected:String,onSelect:(String)->Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        accounts.forEach { account ->
+            val active=account.id==selected
+            Row(Modifier.height(42.dp).background(if(active) Ui.charcoal else Ui.surface).clickable { onSelect(account.id) }.padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                Surface(color=account.color,shape=RoundedCornerShape(0.dp),modifier=Modifier.size(8.dp)) {}
+                Spacer(Modifier.width(6.dp))
+                Text("${account.name} (${formatRupees(account.currentPaise)})",fontSize=12.sp,color=if(active) Ui.surface else Ui.primary,maxLines=1)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CategoryGrid(categories:List<FinanceCategory>,selected:String?,onSelect:(String)->Unit) {
+    FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+        categories.forEach { category ->
+            val active=category.id==selected
+            Row(Modifier.background(if(active) category.color.copy(alpha=.13f) else Ui.surfaceSubtle).clickable { onSelect(category.id) }.padding(horizontal=10.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically) {
+                Text(categoryGlyph(category.name),fontSize=12.sp,fontWeight=FontWeight.Bold,color=category.color)
+                Spacer(Modifier.width(5.dp))
+                Text(category.name,fontSize=11.sp,color=Ui.primary,maxLines=1)
+            }
+        }
+    }
+}
+
+private fun categoryGlyph(name:String):String = when {
+    name.contains("bill",true)||name.contains("utilit",true) -> "ϟ"
+    name.contains("food",true)||name.contains("dining",true) -> "⌁"
+    name.contains("entertain",true) -> "▤"
+    name.contains("grocer",true) -> "▦"
+    name.contains("health",true) -> "+"
+    name.contains("hous",true)||name.contains("rent",true) -> "⌂"
+    name.contains("shop",true) -> "▱"
+    name.contains("transport",true)||name.contains("fuel",true) -> "▣"
+    name.contains("invest",true) -> "▧"
+    else -> "•••"
+}
+
+@Composable
+private fun SegmentedSelection(options:List<Pair<String,String>>,selected:String,onSelect:(String)->Unit) {
+    Row(Modifier.fillMaxWidth().background(Ui.surfaceSubtle).padding(2.dp)) {
+        options.forEach { (label,value) ->
+            val active=selected==value
+            Box(Modifier.weight(1f).height(44.dp).background(if(active) Ui.charcoal else Color.Transparent).clickable { onSelect(value) },contentAlignment=Alignment.Center) {
+                Text(label,fontSize=12.sp,fontWeight=if(active) FontWeight.SemiBold else FontWeight.Normal,color=if(active) Ui.surface else Ui.primary)
+            }
+        }
     }
 }
 
@@ -1070,9 +1175,12 @@ private fun suggestedSmsCategory(candidate:SmsCandidate,categories:List<FinanceC
 }
 
 @Composable
-private fun FormSection(label: String, content: @Composable () -> Unit) {
+private fun FormSection(label: String, headerAction:String?=null, onHeaderAction:(()->Unit)?=null, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().background(Ui.surface).padding(16.dp)) {
-        Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = .9.sp, color = Ui.muted)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+            Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = .9.sp, color = Ui.muted)
+            if(headerAction!=null) Text(headerAction,Modifier.clickable { onHeaderAction?.invoke() },fontSize=11.sp,fontWeight=FontWeight.Medium,color=Ui.accent)
+        }
         Spacer(Modifier.height(8.dp))
         content()
     }
@@ -1093,18 +1201,16 @@ private fun NumCrunchField(value: String, onValue: (String) -> Unit, placeholder
 
 @Composable
 private fun FormChoice(label: String, selected: Boolean, color: Color, onClick: () -> Unit) {
-    Box(Modifier.background(if (selected) color.copy(alpha = .1f) else Ui.surface).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp)) {
-        Surface(color = Color.Transparent, shape = RoundedCornerShape(0.dp), border = BorderStroke(1.dp, if (selected) color else Ui.border)) {
-            Box(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
-                Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (selected) color else Ui.secondary)
-            }
+    Surface(modifier=Modifier.wrapContentWidth().clickable(onClick=onClick),color=if(selected) color.copy(alpha=.1f) else Ui.surface,shape=RoundedCornerShape(0.dp),border=BorderStroke(1.dp,if(selected) color else Ui.border)) {
+        Box(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+            Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (selected) color else Ui.secondary)
         }
     }
 }
 
 @Composable
-private fun FormAction(label: String, onClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(44.dp).background(Ui.charcoal).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+private fun FormAction(label: String, modifier:Modifier=Modifier.fillMaxWidth(), onClick: () -> Unit) {
+    Box(modifier.height(44.dp).background(Ui.charcoal).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = .6.sp, color = Ui.surface)
     }
 }
