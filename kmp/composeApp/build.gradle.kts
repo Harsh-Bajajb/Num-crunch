@@ -59,6 +59,12 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         buildConfigField("String", "API_BASE_URL", "\"$escapedApiBase\"")
+        manifestPlaceholders["usesCleartextTraffic"] = "false"
+    }
+    buildTypes {
+        getByName("debug") {
+            manifestPlaceholders["usesCleartextTraffic"] = configuredApiBase.startsWith("http://", ignoreCase = true).toString()
+        }
     }
     buildFeatures { buildConfig = true }
 }
