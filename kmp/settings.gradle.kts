@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "NumCrunchKmp"
 include(":composeApp")
+include(":parser-core")
