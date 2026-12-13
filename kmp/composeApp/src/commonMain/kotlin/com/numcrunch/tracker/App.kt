@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -205,10 +206,6 @@ fun App(smsParser: ((String, String) -> ParsedSmsTransaction?)? = null,smsCandid
                 else if (showAdd) {
                     AddTransactionScreen(
                         smsParser = smsParser,
-                        smsCandidates = smsCandidates.filterNot { it.id in importedSmsIds },
-                        smsScanMessage = smsScanMessage,
-                        onRequestSmsScan = onRequestSmsScan,
-                        onReviewSms = { selectedSmsCandidate=it;showAdd=true },
                         smsDraft = selectedSmsCandidate,
                         initialIncome = initialIncome,
                         initialTransaction = editTransaction,
@@ -238,8 +235,14 @@ fun App(smsParser: ((String, String) -> ParsedSmsTransaction?)? = null,smsCandid
                         Screen.Dashboard -> DashboardScreen(
                             balance = balance,
                             accounts = accounts,
+                            categories = categories,
                             transactions = transactions,
                             daily = daily,
+                            smsEnabled = smsParser != null,
+                            smsCandidates = smsCandidates.filterNot { it.id in importedSmsIds },
+                            smsScanMessage = smsScanMessage,
+                            onScanSms = onRequestSmsScan,
+                            onReviewSms = { selectedSmsCandidate=it;showAdd=true },
                             monthIncome = monthIncome,
                             monthExpense = monthExpense,
                             onTransfer = { initialIncome = false; showAdd = true },
@@ -323,8 +326,14 @@ private fun Hairline(color: Color = Ui.border) {
 private fun DashboardScreen(
     balance: Long,
     accounts: List<FinanceAccount>,
+    categories: List<FinanceCategory>,
     transactions: List<FinanceTransaction>,
     daily: List<DailyRecord>,
+    smsEnabled: Boolean,
+    smsCandidates: List<SmsCandidate>,
+    smsScanMessage: String,
+    onScanSms: () -> Unit,
+    onReviewSms: (SmsCandidate) -> Unit,
     monthIncome: Long,
     monthExpense: Long,
     onTransfer: () -> Unit,
@@ -340,6 +349,10 @@ private fun DashboardScreen(
             QuickAction("⇄", "Transfer", Ui.charcoal, Ui.surface, onTransfer, Modifier.weight(1f))
             QuickAction("↓", "+ Income", Ui.incomeBg, Ui.income, onIncome, Modifier.weight(1f), Ui.incomeBorder)
             QuickAction("↑", "− Expense", Ui.surface, Ui.expense, onExpense, Modifier.weight(1f), Ui.border)
+        }
+        if (smsEnabled) {
+            Spacer(Modifier.height(12.dp))
+            SmsReviewStack(smsCandidates, accounts, categories, smsScanMessage, onScanSms, onReviewSms)
         }
         Spacer(Modifier.height(12.dp))
         SplitSummary(monthIncome, monthExpense)
@@ -364,6 +377,70 @@ private fun DashboardScreen(
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun SmsReviewStack(
+    candidates: List<SmsCandidate>,
+    accounts: List<FinanceAccount>,
+    categories: List<FinanceCategory>,
+    status: String,
+    onScan: () -> Unit,
+    onReview: (SmsCandidate) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().background(Ui.surface).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("BANK SMS REVIEW", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = Ui.muted)
+                Text(if (candidates.isEmpty()) "No messages waiting" else "${candidates.size} ${if (candidates.size == 1) "message" else "messages"} to review", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Ui.primary)
+            }
+            Box(Modifier.background(Ui.charcoal).clickable(onClick = onScan).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                Text("↻  SCAN", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = .5.sp, color = Ui.surface)
+            }
+        }
+
+        val stack = candidates.take(3)
+        val top = stack.firstOrNull()
+        Box(Modifier.fillMaxWidth().height(128.dp)) {
+            stack.indices.reversed().forEach { layer ->
+                Box(
+                    Modifier.fillMaxWidth().padding(horizontal = (layer * 10).dp).offset(y = (layer * 8).dp)
+                        .height(108.dp).background(if (layer == 0) Ui.surfaceSubtle else Ui.borderLight),
+                )
+            }
+            if (top != null) {
+                val suggestedAccount = accounts.firstOrNull { accountMatchesSms(it, top) } ?: accounts.firstOrNull()
+                val suggestedCategory = categories.firstOrNull { it.id == suggestedSmsCategory(top, categories) }
+                Column(
+                    Modifier.fillMaxWidth().height(108.dp).background(Ui.background).clickable { onReview(top) }.padding(13.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(top.bankName.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = .8.sp, color = Ui.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(top.merchant.ifBlank { top.bankName }, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Ui.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text("${if (top.isIncome) "+" else "−"}${formatRupees(top.amountPaise)}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (top.isIncome) Ui.income else Ui.primary, maxLines = 1)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${suggestedAccount?.name ?: top.bankName}  ·  ${suggestedCategory?.name ?: "Uncategorized"}", fontSize = 10.sp, color = Ui.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${top.date}  ·  TAP TO REVIEW", fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = .4.sp, color = Ui.accent)
+                        }
+                        if (candidates.size > 1) Box(Modifier.background(Ui.accent).padding(horizontal = 8.dp, vertical = 5.dp)) {
+                            Text("+${candidates.size - 1}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Ui.surface)
+                        }
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxWidth().height(108.dp).background(Ui.background).padding(14.dp), verticalArrangement = Arrangement.Center) {
+                    Text("Scan your inbox for bank transactions", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ui.primary)
+                    Text("Detected messages stack here for review before saving.", fontSize = 10.sp, color = Ui.secondary)
+                }
+            }
+        }
+        if (status.isNotBlank()) Text(status, fontSize = 10.sp, color = Ui.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -874,10 +951,6 @@ private fun ReportsScreen(store:FinanceStore,preset:String,onPreset:(String)->Un
 @Composable
 private fun AddTransactionScreen(
     smsParser: ((String, String) -> ParsedSmsTransaction?)?,
-    smsCandidates:List<SmsCandidate>,
-    smsScanMessage:String,
-    onRequestSmsScan:()->Unit,
-    onReviewSms:(SmsCandidate)->Unit,
     smsDraft:SmsCandidate?,
     initialIncome: Boolean,
     initialTransaction: FinanceTransaction?,
@@ -922,22 +995,6 @@ private fun AddTransactionScreen(
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (error != null) Text(error!!, color = Ui.expense, fontSize = 12.sp)
             if(smsDraft!=null) Text("Review the detected details, choose another account or category if needed, and add a comment before saving.",fontSize=12.sp,color=Ui.secondary)
-            if(smsParser!=null) {
-                FormAction(if(smsCandidates.isNotEmpty()) "SCAN BANK MESSAGES · ${smsCandidates.size} FOUND" else "SCAN BANK MESSAGES") { onRequestSmsScan() }
-                if(smsScanMessage.isNotBlank()) Text(smsScanMessage,fontSize=11.sp,color=Ui.muted)
-                smsCandidates.take(8).forEach { candidate ->
-                    val suggestedAccount=accounts.firstOrNull { accountMatchesSms(it,candidate) } ?: accounts.firstOrNull()
-                    val suggestedCategory=categories.firstOrNull { it.id==suggestedSmsCategory(candidate,categories) }
-                    Column(Modifier.fillMaxWidth().background(Ui.surface).clickable { onReviewSms(candidate) }.padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) { Text(candidate.merchant.ifBlank { candidate.bankName },fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=Ui.primary,maxLines=1,overflow=TextOverflow.Ellipsis);Text("${candidate.bankName} · ${candidate.date}",fontSize=10.sp,color=Ui.muted) }
-                            Text("${if(candidate.isIncome) "+" else "−"}${formatRupees(candidate.amountPaise)}",fontSize=13.sp,fontWeight=FontWeight.Bold,color=if(candidate.isIncome) Ui.income else Ui.primary)
-                        }
-                        Text("Suggested: ${suggestedAccount?.name ?: candidate.bankName} · ${suggestedCategory?.name ?: "Uncategorized"}",fontSize=11.sp,color=Ui.secondary)
-                        Text("TAP TO REVIEW",fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=.8.sp,color=Ui.accent)
-                    }
-                }
-            }
             FormSection("TRANSACTION TYPE") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("expense" to Ui.expense,"income" to Ui.income,"transfer" to Ui.transfer).forEach { (value,color) -> FormChoice(value.uppercase(),type==value,color) { type=value; categoryId=null } }
