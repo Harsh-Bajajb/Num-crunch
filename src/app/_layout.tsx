@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { View, Text, TouchableOpacity, AppState, AppStateStatus, StyleSheet } from 'react-native';
@@ -9,126 +9,157 @@ import { SettingsRepository } from '../database/repositories/settingsRepository'
 import { PinLockOverlay } from '../components/PinLockOverlay';
 import { BrandLoader } from '../components/BrandLoader';
 import { THEME } from '../constants/theme';
+import { AuthProvider, useAuth } from '../auth/AuthContext';
+import { AuthScreen } from '../components/AuthScreen';
+import type { AuthUser } from '../types/auth';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
   const didHideSplash = useRef(false);
   const [dbReady, setDbReady] = useState(false);
-  const [isLocked, setIsLocked] = useState(false);
-  const [checkingPin, setCheckingPin] = useState(true);
   const [initError, setInitError] = useState<string | null>(null);
 
   const init = async () => {
     setInitError(null);
-    setCheckingPin(true);
     try {
       await getDatabase();
       setDbReady(true);
-
-      const hasPin = await SettingsRepository.hasPin();
-      if (hasPin) {
-        setIsLocked(true);
-      }
     } catch (e: any) {
       console.error('Initialization error:', e);
       setInitError(e?.message || 'Database initialization failed.');
-    } finally {
-      setCheckingPin(false);
     }
   };
 
-  const hideNativeSplash = () => {
+  const hideNativeSplash = useCallback(() => {
     if (didHideSplash.current) return;
     didHideSplash.current = true;
     SplashScreen.hideAsync().catch(() => {});
-  };
+  }, []);
 
   useEffect(() => {
     void Promise.resolve().then(init);
-
-    // App state listener to re-lock upon returning from background
-    const subscription = AppState.addEventListener('change', async (nextState: AppStateStatus) => {
-      if (nextState === 'active') {
-        const hasPin = await SettingsRepository.hasPin();
-        if (hasPin) {
-          setIsLocked(true);
-        }
-      }
-    });
-
-    return () => {
-      subscription.remove();
-    };
   }, []);
+
+  return (
+    <SafeAreaProvider initialMetrics={initialWindowMetrics} style={styles.root}>
+      <View style={styles.root}>
+        <AuthProvider>
+          <StartupGate
+            dbReady={dbReady}
+            initError={initError}
+            onRetry={init}
+            hideNativeSplash={hideNativeSplash}
+          />
+        </AuthProvider>
+      </View>
+    </SafeAreaProvider>
+  );
+}
+
+function StartupGate({
+  dbReady,
+  initError,
+  onRetry,
+  hideNativeSplash,
+}: {
+  dbReady: boolean;
+  initError: string | null;
+  onRetry: () => void;
+  hideNativeSplash: () => void;
+}) {
+  const { user, loading } = useAuth();
+
+  useEffect(() => {
+    if (initError || (dbReady && !loading)) hideNativeSplash();
+  }, [dbReady, hideNativeSplash, initError, loading]);
 
   if (initError) {
     return (
       <View style={styles.errorContainer} onLayout={hideNativeSplash}>
         <Text style={styles.errorTitle}>Database Error</Text>
         <Text style={styles.errorSub}>{initError}</Text>
-        <TouchableOpacity style={styles.retryBtn} onPress={init} activeOpacity={0.8}>
+        <TouchableOpacity style={styles.retryBtn} onPress={onRetry} activeOpacity={0.8}>
           <Text style={styles.retryBtnText}>Retry Connection</Text>
         </TouchableOpacity>
       </View>
     );
   }
 
-  if (!dbReady || checkingPin) {
-    return (
-      <View style={styles.loadingContainer} onLayout={hideNativeSplash}>
-        <BrandLoader />
-      </View>
-    );
+  if (!dbReady || loading) {
+    // Keep the configured native splash visible until startup is ready.
+    return <View style={styles.loadingContainer} />;
+  }
+
+  return <AuthenticatedApp user={user} />;
+}
+
+function AuthenticatedApp({ user }: { user: AuthUser | null }) {
+  const [isLocked, setIsLocked] = useState(false);
+  const [pinCheckedForUser, setPinCheckedForUser] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    void SettingsRepository.hasPin()
+      .then((hasPin) => {
+        if (active) {
+          setIsLocked(hasPin);
+          setPinCheckedForUser(user.id);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setIsLocked(false);
+          setPinCheckedForUser(user.id);
+        }
+      });
+    return () => { active = false; };
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+    const subscription = AppState.addEventListener('change', async (nextState: AppStateStatus) => {
+      if (nextState === 'active') {
+        const hasPin = await SettingsRepository.hasPin();
+        if (hasPin) setIsLocked(true);
+      }
+    });
+    return () => subscription.remove();
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+  }, [user]);
+
+  if (!user) {
+    return <>
+      <StatusBar style="light" />
+      <AuthScreen />
+    </>;
+  }
+
+  if (pinCheckedForUser !== user.id) {
+    return <BrandLoader variant="brand" label="Securing your account" />;
   }
 
   return (
-    <SafeAreaProvider initialMetrics={initialWindowMetrics} style={styles.root}>
-      <View style={styles.root} onLayout={hideNativeSplash}>
-        <StatusBar style="dark" />
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: THEME.colors.background },
-          }}
-        >
-          <Stack.Screen name="(drawer)" options={{ headerShown: false }} />
-          <Stack.Screen
-            name="modal/transaction"
-            options={{
-              presentation: 'modal',
-              headerShown: false,
-            }}
-          />
-          <Stack.Screen
-            name="modal/account"
-            options={{
-              presentation: 'modal',
-              headerShown: false,
-            }}
-          />
-          <Stack.Screen
-            name="modal/category"
-            options={{
-              presentation: 'modal',
-              headerShown: false,
-            }}
-          />
-          <Stack.Screen
-            name="modal/transaction-detail"
-            options={{
-              presentation: 'modal',
-              headerShown: false,
-            }}
-          />
-        </Stack>
-
-        <PinLockOverlay
-          visible={isLocked}
-          onUnlocked={() => setIsLocked(false)}
-        />
-      </View>
-    </SafeAreaProvider>
+    <>
+      <StatusBar style="dark" />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: THEME.colors.background },
+        }}
+      >
+        <Stack.Screen name="(drawer)" options={{ headerShown: false }} />
+        <Stack.Screen name="modal/transaction" options={{ presentation: 'modal', headerShown: false }} />
+        <Stack.Screen name="modal/account" options={{ presentation: 'modal', headerShown: false }} />
+        <Stack.Screen name="modal/category" options={{ presentation: 'modal', headerShown: false }} />
+        <Stack.Screen name="modal/transaction-detail" options={{ presentation: 'modal', headerShown: false }} />
+      </Stack>
+      <PinLockOverlay visible={isLocked} onUnlocked={() => setIsLocked(false)} />
+    </>
   );
 }
 
@@ -137,12 +168,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: THEME.colors.background,
   },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: THEME.colors.background,
-  },
+  loadingContainer: { flex: 1, backgroundColor: THEME.colors.accent },
   errorContainer: {
     flex: 1,
     justifyContent: 'center',

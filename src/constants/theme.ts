@@ -14,6 +14,7 @@ export const THEME = {
     textInverse: '#FFFFFF',
 
     accent: '#564CE0',
+    accentOnAccent: '#FFFFFF',
     accentHover: '#443ABC',
     accentLight: '#EEEDFD',
     accentBorder: '#CBC7F7',

@@ -14,9 +14,9 @@
       "package": "com.numcrunch.tracker",
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
-        "backgroundColor": "#F5F6F3",
-        "foregroundImage": "./assets/Logos/numcrunch-mark-safe.png",
-        "monochromeImage": "./assets/Logos/numcrunch-mark-safe.png"
+        "backgroundColor": "#564CE0",
+        "foregroundImage": "./assets/Logos/numcrunch-app-icon.png",
+        "monochromeImage": "./assets/Logos/numcrunch-mark-monochrome.png"
       }
     },
     "web": {
@@ -28,14 +28,15 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#F5F6F3",
-          "image": "./assets/Logos/numcrunch-mark-safe.png",
-          "imageWidth": 180,
+          "backgroundColor": "#564CE0",
+          "image": "./assets/Logos/numcrunch-mark-monochrome.png",
+          "imageWidth": 128,
           "resizeMode": "contain"
         }
       ],
       "expo-sqlite",
-      "expo-asset"
+      "expo-asset",
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true

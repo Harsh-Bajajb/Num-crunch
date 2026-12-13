@@ -293,6 +293,13 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     marginBottom: 6,
   },
+  subFieldLabel: {
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    color: THEME.colors.textSecondary,
+    marginBottom: 4,
+  },
   helperText: {
     fontSize: 11,
     color: THEME.colors.textMuted,

@@ -1,0 +1,27 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		A10000000000000000000001 /* Project object */ = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1600;}; buildConfigurationList = A10000000000000000000002; compatibilityVersion = "Xcode 14.0"; mainGroup = A10000000000000000000003; productRefGroup = A10000000000000000000004; projectDirPath = ""; projectRoot = ""; targets = (A10000000000000000000005,);};
+		A10000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000006, A10000000000000000000007,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+		A10000000000000000000003 = {isa = PBXGroup; children = (A10000000000000000000008, A10000000000000000000009, A1000000000000000000000A,); sourceTree = "<group>";};
+		A10000000000000000000004 = {isa = PBXGroup; children = (A1000000000000000000000B,); name = Products; sourceTree = "<group>";};
+		A10000000000000000000005 /* NumCrunch */ = {isa = PBXNativeTarget; buildConfigurationList = A1000000000000000000000C; buildPhases = (A1000000000000000000000D, A1000000000000000000000E, A1000000000000000000000F,); buildRules = (); dependencies = (); name = NumCrunch; productName = NumCrunch; productReference = A1000000000000000000000B; productType = "com.apple.product-type.application";};
+		A10000000000000000000006 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 16.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0;}; name = Debug;};
+		A10000000000000000000007 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 16.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0;}; name = Release;};
+		A10000000000000000000008 /* iosApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iosApp.swift; sourceTree = "<group>";};
+		A10000000000000000000009 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Configuration/Config.xcconfig; sourceTree = "<group>";};
+		A1000000000000000000000A /* NumCrunch.xcodeproj */ = {isa = PBXGroup; children = (); name = "NumCrunch.xcodeproj"; sourceTree = "<group>";};
+		A1000000000000000000000B /* NumCrunch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NumCrunch.app; sourceTree = BUILT_PRODUCTS_DIR;};
+		A1000000000000000000000C = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000010, A10000000000000000000011,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+		A1000000000000000000000D /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000012,); runOnlyForDeploymentPostprocessing = 0;};
+		A1000000000000000000000E /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+		A1000000000000000000000F /* Gradle Embed */ = {isa = PBXShellScriptBuildPhase; buildActionMask = 2147483647; files = (); inputPaths = (); name = "Build Compose framework"; outputPaths = (); runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = "if [ \"YES\" = \"$OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED\" ]; then\n  exit 0\nfi\ncd \"$SRCROOT/..\"\n./gradlew :composeApp:embedAndSignAppleFrameworkForXcode\n";};
+		A10000000000000000000010 /* Debug */ = {isa = XCBuildConfiguration; baseConfigurationReference = A10000000000000000000009; buildSettings = {CODE_SIGNING_ALLOWED = NO; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = com.numcrunch.tracker; PRODUCT_NAME = NumCrunch; TARGETED_DEVICE_FAMILY = "1,2";}; name = Debug;};
+		A10000000000000000000011 /* Release */ = {isa = XCBuildConfiguration; baseConfigurationReference = A10000000000000000000009; buildSettings = {CODE_SIGNING_ALLOWED = NO; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = com.numcrunch.tracker; PRODUCT_NAME = NumCrunch; TARGETED_DEVICE_FAMILY = "1,2";}; name = Release;};
+		A10000000000000000000012 /* iosApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000008;};
+	};
+	rootObject = A10000000000000000000001;
+}

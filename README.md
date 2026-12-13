@@ -1,6 +1,6 @@
 # NumCrunch
 
-NumCrunch is an offline-first personal finance tracker built with Expo SDK 57, React Native, TypeScript, Expo Router, and SQLite. It is designed for mobile use and stores financial data on the device.
+NumCrunch is an offline-first personal finance tracker built with Expo SDK 58, React Native, TypeScript, Expo Router, and SQLite. Financial data remains on the device unless and until cloud synchronization is enabled.
 
 ## Features
 
@@ -13,19 +13,21 @@ NumCrunch is an offline-first personal finance tracker built with Expo SDK 57, R
 - Review spending reports, savings rate, and category breakdowns; export reports as PDFs.
 - Export and restore SQLite database backups, with integrity validation before restore.
 - Protect the app with an optional four-digit PIN. The PIN is salted and hashed locally.
+- Gate finance screens behind an email/password NumCrunch account. The API stores password hashes and user profiles in PostgreSQL; the app stores session tokens in the platform's secure credential store.
 
-Transfers update both accounts atomically and are excluded from income and expense totals. The app does not use cloud sync; backups are the way to move data between devices.
+Transfers update both accounts atomically and are excluded from income and expense totals. Cloud authentication and incremental finance sync are implemented in the app and API; they require a deployed backend and database before use. Until that setup is completed, manual SQLite backups remain the way to move data between devices.
 
 ## Tech stack
 
-- Expo SDK 57 / React Native 0.86 / React 19
+- Expo SDK 58 / React Native 0.88 / React 19.3
 - Expo Router with file-based routes in `src/app/`
-- `expo-sqlite` with versioned migrations (current schema version: 2)
+- `expo-sqlite` with versioned migrations (current schema version: 6)
 - TypeScript 6
+- Express + TypeScript + PostgreSQL API in `backend/`
 
 ## Requirements
 
-- Node.js 20 or newer
+- Node.js 22.13 or newer (required by Expo SDK 58)
 - npm (the repository includes `package-lock.json`)
 - For native development builds: Android Studio/Android SDK or Xcode and macOS, as appropriate
 
@@ -75,6 +77,14 @@ To rename a downloaded APK using the repository helper on Windows:
 npm run apk:rename
 ```
 
+## V2 backend and sign-in
+
+The app requires a NumCrunch account before opening finance screens. Login and registration use the API in `backend/`; user passwords are stored as bcrypt hashes, and rotating session tokens are stored by `expo-secure-store` on Android and iOS. A cached profile table is also kept in the local SQLite database. The first account signed into this install becomes linked to its existing local finance data; a different account is blocked on that install to prevent accidental cross-account exposure.
+
+The API currently provides registration, sign-in, refresh, sign-out, profile, health endpoints, incremental finance sync, and PostgreSQL schema for the V2 data model. To use the login screen, first configure the local API and database by following [`backend/README.md`](backend/README.md), run the migration, and start the API. Set `EXPO_PUBLIC_API_BASE_URL` to the API origin; for a phone on the same Wi-Fi, use your computer's LAN IP and port 3000 instead of `localhost`. Then restart Expo and choose **Create account** to make the first login. Password recovery/email verification and scheduled backups are not active yet.
+
+For API setup, see [`backend/README.md`](backend/README.md). Copy `.env.example` to `.env` and set `EXPO_PUBLIC_API_BASE_URL` to the deployed API origin. Never put database credentials in Expo public variables; configure Aiven secrets only in the backend environment.
+
 ## Project structure
 
 ```text
@@ -93,8 +103,8 @@ scripts/                  # Verification and APK helper scripts
 
 ## Data and privacy
 
-Transaction and account data is stored in a local SQLite database on the device. This app does not provide cloud synchronization. Keep a backup in a safe location before changing devices or reinstalling the app.
+Transaction and account data is stored in a local SQLite database on the device. After you configure and deploy the API, you can sign in to sync it across your devices. Keep a manual backup before changing devices or reinstalling the app.
 
 ## Expo documentation
 
-This project uses Expo SDK 57. Use the [SDK 57 documentation](https://docs.expo.dev/versions/v57.0.0/) when checking Expo package APIs and configuration.
+This project uses Expo SDK 58. Use the [SDK 58 documentation](https://docs.expo.dev/versions/v58.0.0/) when checking Expo package APIs and configuration.

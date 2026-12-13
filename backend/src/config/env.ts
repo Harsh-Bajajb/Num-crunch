@@ -1,0 +1,39 @@
+import 'dotenv/config';
+import { z } from 'zod';
+import { readFileSync } from 'node:fs';
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().positive().default(3000),
+  DATABASE_URL: z.string().url().optional(),
+  PG_SSL_CA: z.string().optional(),
+  PG_SSL_CA_FILE: z.string().optional(),
+  JWT_SECRET: z.string().min(32).optional(),
+  CORS_ORIGINS: z.string().optional(),
+});
+
+const parsed = envSchema.safeParse(process.env);
+if (!parsed.success) {
+  throw new Error(`Invalid environment configuration: ${parsed.error.issues.map((issue) => issue.path.join('.') + ' ' + issue.message).join('; ')}`);
+}
+
+export const env = parsed.data;
+
+export function assertAuthConfiguration(): void {
+  if (!env.JWT_SECRET) throw new Error('JWT_SECRET must be set to a random secret with at least 32 characters.');
+}
+
+export function assertDatabaseConfiguration(): void {
+  if (!env.DATABASE_URL) throw new Error('DATABASE_URL is required to connect to PostgreSQL.');
+  if (env.NODE_ENV === 'production' && !env.PG_SSL_CA && !env.PG_SSL_CA_FILE) {
+    throw new Error('PG_SSL_CA is required in production so PostgreSQL certificates are verified.');
+  }
+}
+
+export function loadDatabaseCa(): string | undefined {
+  if (env.PG_SSL_CA) return env.PG_SSL_CA;
+  if (env.PG_SSL_CA_FILE) {
+    return readFileSync(env.PG_SSL_CA_FILE, 'utf8');
+  }
+  return undefined;
+}

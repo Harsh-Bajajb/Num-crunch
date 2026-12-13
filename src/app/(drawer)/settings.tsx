@@ -14,9 +14,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '../../constants/theme';
 import { Header } from '../../components/Header';
 import { SettingsRepository } from '../../database/repositories/settingsRepository';
+import { useAuth } from '../../auth/AuthContext';
+import { SyncConflict, SyncService } from '../../services/syncService';
+import { BrandLoader } from '../../components/BrandLoader';
 
 export default function SettingsScreen() {
   const navigation = useNavigation<any>();
+  const { user, signOut, syncNow, syncStatus, syncMessage, pendingSyncCount, conflictCount } = useAuth();
 
   const [hasPin, setHasPin] = useState(false);
   const [currentPin, setCurrentPin] = useState('');
@@ -24,6 +28,7 @@ export default function SettingsScreen() {
   const [confirmPin, setConfirmPin] = useState('');
   const [showChangePinBox, setShowChangePinBox] = useState(false);
   const [feedback, setFeedback] = useState('');
+  const [syncConflicts, setSyncConflicts] = useState<SyncConflict[]>([]);
 
   const loadSettings = async () => {
     try {
@@ -34,9 +39,18 @@ export default function SettingsScreen() {
     }
   };
 
+  const loadSyncConflicts = async () => {
+    try {
+      setSyncConflicts(await SyncService.getConflicts());
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
   useFocusEffect(
     useCallback(() => {
       loadSettings();
+      loadSyncConflicts();
       setCurrentPin('');
       setNewPin('');
       setConfirmPin('');
@@ -107,6 +121,27 @@ export default function SettingsScreen() {
     }
   };
 
+  const confirmSignOut = () => {
+    Alert.alert(
+      'Sign out of NumCrunch?',
+      'Your finance data stays on this device and remains linked to this account.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Sign out', style: 'destructive', onPress: () => { void signOut().catch(() => undefined); } },
+      ]
+    );
+  };
+
+  const resolveSyncConflict = async (conflict: SyncConflict, choice: 'device' | 'cloud') => {
+    try {
+      await SyncService.resolveConflict(conflict, choice);
+      await loadSyncConflicts();
+      await syncNow();
+    } catch (e: any) {
+      Alert.alert('Sync conflict', e?.message || 'Could not resolve this change.');
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <Header
@@ -120,6 +155,63 @@ export default function SettingsScreen() {
           <View style={styles.feedbackBox}>
             <Ionicons name="checkmark-circle" size={16} color={THEME.colors.income} />
             <Text style={styles.feedbackText}>{feedback}</Text>
+          </View>
+        ) : null}
+
+        <View style={styles.card}>
+          <Text style={styles.cardEyebrow}>NUMCRUNCH ACCOUNT</Text>
+          <Text style={styles.cardTitle}>{user?.email}</Text>
+          <Text style={styles.cardDesc}>Changes are saved locally first and sent to your account when a connection is available.</Text>
+          <View style={styles.syncStatusRow}>
+            {syncStatus === 'syncing' ? <BrandLoader variant="light" size={28} style={styles.syncLoader} /> : null}
+            <Text style={[styles.syncMessage, syncStatus === 'offline' ? styles.syncOffline : null]}>
+              {syncMessage || (syncStatus === 'idle' ? 'Waiting to sync.' : 'Everything is up to date.')}
+            </Text>
+          </View>
+          {pendingSyncCount > 0 ? <Text style={styles.syncDetail}>{pendingSyncCount} change(s) waiting to sync</Text> : null}
+          {conflictCount > 0 ? <Text style={styles.conflictDetail}>{conflictCount} change(s) need your review</Text> : null}
+          <TouchableOpacity style={styles.primaryBtn} onPress={() => { void syncNow(); }} disabled={syncStatus === 'syncing'}>
+            <Text style={styles.primaryBtnText}>{syncStatus === 'syncing' ? 'SYNCING…' : 'SYNC NOW'}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.secondaryBtn} onPress={confirmSignOut}>
+            <Text style={styles.secondaryBtnText}>SIGN OUT</Text>
+          </TouchableOpacity>
+        </View>
+
+        {syncConflicts.length > 0 ? (
+          <View style={styles.card}>
+            <Text style={styles.cardEyebrow}>NEEDS YOUR CHOICE</Text>
+            <Text style={styles.cardTitle}>Changes made on more than one device</Text>
+            <Text style={styles.cardDesc}>Choose which version to keep for each record. NumCrunch never silently overwrites a conflicting finance record.</Text>
+            {syncConflicts.map((conflict) => {
+              const data = JSON.parse(conflict.local_payload) as { name?: string; note?: string; date?: string; amount_paise?: number; deleted_at?: string | null };
+              const cloudData = JSON.parse(conflict.server_payload) as { name?: string; note?: string; date?: string; amount_paise?: number; deleted_at?: string | null } | null;
+              const describe = (record: typeof data | null) => {
+                if (!record || record.deleted_at) return 'Deleted in cloud';
+                if (!record.name && !record.date && !record.note && typeof record.amount_paise !== 'number') return 'Deleted on this device';
+                if (conflict.entity === 'transaction') {
+                  const amount = typeof record.amount_paise === 'number' ? ` · ₹${(record.amount_paise / 100).toFixed(2)}` : '';
+                  return `${record.date || 'Transaction'} · ${record.note || 'No note'}${amount}`;
+                }
+                return record.name || `${conflict.entity} ${conflict.record_id}`;
+              };
+              return (
+                <View key={`${conflict.entity}:${conflict.record_id}`} style={styles.conflictItem}>
+                  <Text style={styles.conflictTitle}>{conflict.entity.toUpperCase()} · {conflict.record_id}</Text>
+                  <Text style={styles.conflictVersion}>This device: {describe(data)}</Text>
+                  <Text style={styles.conflictVersion}>Cloud: {describe(cloudData)}</Text>
+                  <Text style={styles.conflictSub}>Choose the copy to keep</Text>
+                  <View style={styles.btnRow}>
+                    <TouchableOpacity style={styles.primaryBtn} onPress={() => { void resolveSyncConflict(conflict, 'device'); }}>
+                      <Text style={styles.primaryBtnText}>KEEP THIS DEVICE</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.secondaryBtn} onPress={() => { void resolveSyncConflict(conflict, 'cloud'); }}>
+                      <Text style={styles.secondaryBtnText}>USE CLOUD COPY</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              );
+            })}
           </View>
         ) : null}
 
@@ -251,14 +343,13 @@ export default function SettingsScreen() {
         {/* About Card */}
         <View style={styles.card}>
           <Text style={styles.cardEyebrow}>ABOUT</Text>
-          <Text style={styles.cardTitle}>Personal Finance Tracker — V1</Text>
+          <Text style={styles.cardTitle}>NumCrunch V2 foundation</Text>
           <Text style={styles.cardDesc}>
-            Android-first, offline personal finance tracker with zero telemetry, no cloud backend,
-            and complete local data sovereignty.
+            Local-first finance tracking with account sign-in. Cloud financial sync is being added in stages.
           </Text>
           <View style={styles.engineRow}>
             <Text style={styles.engineLabel}>Version</Text>
-            <Text style={styles.engineValue}>1.0.0 (V1 Release)</Text>
+            <Text style={styles.engineValue}>1.0.0</Text>
           </View>
         </View>
       </ScrollView>
@@ -294,6 +385,16 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     flex: 1,
   },
+  syncMessage: { color: THEME.colors.income, fontSize: 12, lineHeight: 17, fontWeight: '600', marginTop: 2 },
+  syncStatusRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
+  syncLoader: { flex: 0, width: 28, height: 28, backgroundColor: THEME.colors.surfaceSubtle, borderRadius: 14 },
+  syncOffline: { color: THEME.colors.textSecondary },
+  syncDetail: { color: THEME.colors.textSecondary, fontSize: 11, marginTop: 6 },
+  conflictDetail: { color: THEME.colors.gold, fontSize: 11, fontWeight: '700', marginTop: 6 },
+  conflictItem: { paddingVertical: 13, borderTopWidth: 1, borderTopColor: THEME.colors.borderLight },
+  conflictTitle: { color: THEME.colors.textPrimary, fontSize: 13, fontWeight: '700' },
+  conflictVersion: { color: THEME.colors.textSecondary, fontSize: 11, lineHeight: 16, marginTop: 5 },
+  conflictSub: { color: THEME.colors.textMuted, fontSize: 10, letterSpacing: 0.7, marginTop: 4, marginBottom: 9 },
   card: {
     backgroundColor: THEME.colors.surface,
     borderWidth: 1,

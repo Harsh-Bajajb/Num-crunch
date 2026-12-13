@@ -32,6 +32,9 @@ yarn-error.*
 
 # local env files
 .env*.local
+.env
+backend/.env
+backend/aiven-ca.pem
 
 # typescript
 *.tsbuildinfo

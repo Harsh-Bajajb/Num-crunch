@@ -7,6 +7,7 @@ import {
 } from '../../types/transaction';
 import { CategoryBreakdownItem } from '../../types/report';
 import { calculateExpenseSplit } from '../../utils/expenseClassification';
+import { queueCurrentRecord, queueLocalDelete, queueSyncChange } from '../../services/syncQueue';
 
 export class TransactionRepository {
   private static baseSelectQuery = `
@@ -31,14 +32,14 @@ export class TransactionRepository {
       c.icon AS category_icon,
       c.color AS category_color
     FROM transactions t
-    INNER JOIN accounts src_acc ON t.account_id = src_acc.id
-    LEFT JOIN accounts dest_acc ON t.to_account_id = dest_acc.id
-    LEFT JOIN categories c ON t.category_id = c.id
+    INNER JOIN accounts src_acc ON t.account_id = src_acc.id AND src_acc.deleted_at IS NULL
+    LEFT JOIN accounts dest_acc ON t.to_account_id = dest_acc.id AND dest_acc.deleted_at IS NULL
+    LEFT JOIN categories c ON t.category_id = c.id AND c.deleted_at IS NULL
   `;
 
   static async getAllFiltered(filters: TransactionFilters = {}): Promise<TransactionWithDetails[]> {
     const db = await getDatabase();
-    const conditions: string[] = [];
+    const conditions: string[] = ['t.deleted_at IS NULL'];
     const params: (string | number)[] = [];
 
     if (filters.startDate) {
@@ -67,10 +68,7 @@ export class TransactionRepository {
       params.push(pattern, pattern, pattern);
     }
 
-    let query = this.baseSelectQuery;
-    if (conditions.length > 0) {
-      query += ` WHERE ${conditions.join(' AND ')}`;
-    }
+    let query = `${this.baseSelectQuery} WHERE ${conditions.join(' AND ')}`;
     query += ' ORDER BY t.date DESC, t.created_at DESC';
 
     if (filters.limit) {
@@ -91,7 +89,7 @@ export class TransactionRepository {
 
   static async getById(id: string): Promise<TransactionWithDetails | null> {
     const db = await getDatabase();
-    const query = `${this.baseSelectQuery} WHERE t.id = ?;`;
+    const query = `${this.baseSelectQuery} WHERE t.id = ? AND t.deleted_at IS NULL;`;
     const result = await db.getFirstAsync<TransactionWithDetails>(query, [id]);
     return result || null;
   }
@@ -145,6 +143,7 @@ export class TransactionRepository {
           now,
         ]
       );
+      await queueCurrentRecord(db, 'transaction', id);
     });
 
     const created = await this.getById(id);
@@ -200,6 +199,7 @@ export class TransactionRepository {
           input.id,
         ]
       );
+      await queueCurrentRecord(db, 'transaction', input.id);
     });
 
     const updated = await this.getById(input.id);
@@ -212,7 +212,10 @@ export class TransactionRepository {
   static async delete(id: string): Promise<boolean> {
     const db = await getDatabase();
     await db.withTransactionAsync(async () => {
-      await db.runAsync('DELETE FROM transactions WHERE id = ?', [id]);
+      const row = await db.getFirstAsync<{ revision: number }>('SELECT revision FROM transactions WHERE id = ?', [id]);
+      await queueLocalDelete(db, 'transaction', id);
+      await queueSyncChange(db, 'transaction', id, 'delete', { id }, row?.revision ?? 0);
+      await db.runAsync('UPDATE transactions SET deleted_at = ?, revision = revision + 1 WHERE id = ?', [new Date().toISOString(), id]);
     });
     return true;
   }
@@ -238,7 +241,7 @@ export class TransactionRepository {
         COALESCE(SUM(CASE WHEN type = 'transfer' THEN amount_paise ELSE 0 END), 0) AS transfers_paise,
         COUNT(*) AS count
       FROM transactions
-      WHERE date >= ? AND date <= ?;
+      WHERE deleted_at IS NULL AND date >= ? AND date <= ?;
     `;
     const res = await db.getFirstAsync<{
       income_paise: number;
@@ -276,8 +279,9 @@ export class TransactionRepository {
         SUM(t.amount_paise) AS total_paise,
         COUNT(*) AS transaction_count
       FROM transactions t
-      LEFT JOIN categories c ON t.category_id = c.id
-      WHERE t.type = ? AND t.date >= ? AND t.date <= ?
+      INNER JOIN accounts src_acc ON t.account_id = src_acc.id AND src_acc.deleted_at IS NULL
+      LEFT JOIN categories c ON t.category_id = c.id AND c.deleted_at IS NULL
+      WHERE t.deleted_at IS NULL AND t.type = ? AND t.date >= ? AND t.date <= ?
       GROUP BY category_id, category_name, category_icon, category_color
       ORDER BY total_paise DESC;
     `;
@@ -328,10 +332,11 @@ export class TransactionRepository {
     const endDate = result[result.length - 1].date;
 
     const rows = await db.getAllAsync<{ date: string; type: string; total_paise: number }>(
-      `SELECT date, type, SUM(amount_paise) as total_paise 
-       FROM transactions 
-       WHERE date >= ? AND date <= ? AND (type = 'income' OR type = 'expense')
-       GROUP BY date, type`,
+      `SELECT t.date, t.type, SUM(t.amount_paise) as total_paise
+       FROM transactions t
+       INNER JOIN accounts a ON t.account_id = a.id AND a.deleted_at IS NULL
+       WHERE t.deleted_at IS NULL AND t.date >= ? AND t.date <= ? AND (t.type = 'income' OR t.type = 'expense')
+       GROUP BY t.date, t.type`,
       [startDate, endDate]
     );
 

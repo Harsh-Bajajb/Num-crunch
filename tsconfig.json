@@ -19,6 +19,8 @@
   ],
   "exclude": [
     "node_modules",
-    "reference_ui"
+    "reference_ui",
+    "**/__tests__/**",
+    "backend/tests"
   ]
 }

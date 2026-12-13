@@ -6,6 +6,7 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
+  type ScrollViewInstance,
   KeyboardAvoidingView,
   Keyboard,
   Platform,
@@ -26,7 +27,7 @@ import { getTodayString } from '../../utils/date';
 
 export default function TransactionModal() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ id?: string; initialType?: string; initialAccountId?: string }>();
+  const params = useLocalSearchParams<{ id?: string; initialType?: string; initialAccountId?: string; initialAmount?: string; initialDate?: string; initialNote?: string }>();
 
   const isEditing = Boolean(params.id);
 
@@ -41,7 +42,7 @@ export default function TransactionModal() {
   const [note, setNote] = useState('');
   const [expensePurpose, setExpensePurpose] = useState<'myself' | 'others' | 'shared'>('myself');
   const [peopleCount, setPeopleCount] = useState('2');
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const focusScrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shouldRevealBottomRef = useRef(false);
 
@@ -77,6 +78,12 @@ export default function TransactionModal() {
       setAccounts(accs);
       setCategories(cats);
 
+      if (!isEditing) {
+        if (params.initialAmount) setAmountStr(params.initialAmount);
+        if (params.initialDate) setDateStr(params.initialDate);
+        if (params.initialNote) setNote(params.initialNote);
+      }
+
       if (!isEditing && accs.length > 0 && !params.initialAccountId) {
         setAccountId(accs[0].id);
         if (accs.length > 1) {
@@ -102,7 +109,7 @@ export default function TransactionModal() {
     } catch (err: any) {
       setErrorMessage(err.message);
     }
-  }, [isEditing, params.id, params.initialAccountId]);
+  }, [isEditing, params.id, params.initialAccountId, params.initialAmount, params.initialDate, params.initialNote]);
 
   useEffect(() => {
     void Promise.resolve().then(loadData);
