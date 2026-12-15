@@ -25,6 +25,9 @@ export function assertAuthConfiguration(): void {
 
 export function assertDatabaseConfiguration(): void {
   if (!env.DATABASE_URL) throw new Error('DATABASE_URL is required to connect to PostgreSQL.');
+  if (process.env.VERCEL && env.PG_SSL_CA_FILE) {
+    throw new Error('PG_SSL_CA_FILE points to a local file that is not available on Vercel. Set PG_SSL_CA to the full PEM certificate instead.');
+  }
   if (env.NODE_ENV === 'production' && !env.PG_SSL_CA && !env.PG_SSL_CA_FILE) {
     throw new Error('PG_SSL_CA is required in production so PostgreSQL certificates are verified.');
   }
