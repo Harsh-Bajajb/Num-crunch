@@ -273,7 +273,6 @@ fun App(smsParser: ((String, String) -> ParsedSmsTransaction?)? = null,smsCandid
                         Screen.Reports -> ReportsScreen(store,selectedDate,{ selectedDate=it })
                         Screen.Backup -> BackupScreen(onBackup={ scope.launch { runCatching { feedback=backupFinanceDatabase() }.onFailure { feedback=it.message } } })
                         Screen.Settings -> SettingsScreen(store,cloudSession!!,syncMessage,onSync={scope.launch { syncNow() }},onResolve={conflict,useCloud -> scope.launch { runCatching { store.resolveSyncConflict(conflict,useCloud);syncNow() }.onFailure { syncMessage=it.message ?: "Could not resolve conflict." } }},onSignOut={scope.launch { CloudAuth.signOut(cloudSession);cloudSession=null }},onLock={pinLocked=true})
-                        else -> MigrationPlaceholder(screen)
                     }
                 }
             }
@@ -771,17 +770,6 @@ private fun Screen.drawerName(): String = when (this) {
     Screen.Backup -> "Backup & Restore"
     Screen.Settings -> "PIN & Security"
     else -> title.lowercase().replaceFirstChar { it.uppercase() }
-}
-
-@Composable
-private fun MigrationPlaceholder(screen: Screen) {
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text(screen.subtitle, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp, color = Ui.muted)
-        Spacer(Modifier.height(8.dp))
-        Text(screen.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ui.primary)
-        Spacer(Modifier.height(20.dp))
-        Text("This section is being ported to the KMP app.", fontSize = 13.sp, color = Ui.secondary)
-    }
 }
 
 @Composable

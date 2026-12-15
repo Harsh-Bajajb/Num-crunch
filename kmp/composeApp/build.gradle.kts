@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     alias(libs.plugins.androidApplication)
     alias(libs.plugins.composeMultiplatform)
@@ -6,10 +8,47 @@ plugins {
     alias(libs.plugins.kotlinSerialization)
 }
 
-val configuredApiBase = providers.gradleProperty("NUMCRUNCH_API_BASE_URL").orNull
-    ?: rootProject.file("../.env").takeIf { it.exists() }?.readLines()?.firstOrNull { it.startsWith("EXPO_PUBLIC_API_BASE_URL=") }?.substringAfter("=")?.trim()?.trim('"', '\'')
+fun envFileApiBase(): String {
+    val lines = rootProject.file("../.env").takeIf { it.exists() }?.readLines().orEmpty()
+    val configured = lines.firstOrNull { it.startsWith("NUMCRUNCH_DEBUG_API_BASE_URL=") }
+        ?: lines.firstOrNull { it.startsWith("EXPO_PUBLIC_API_BASE_URL=") }
+    return configured?.substringAfter("=")?.trim()?.trim('"', '\'').orEmpty()
+}
+
+fun escapedBuildConfig(value: String): String = value.replace("\\", "\\\\").replace("\"", "\\\"")
+
+// Debug builds use the developer's LAN backend from .env. Release builds never
+// inherit that value and require a public HTTPS API URL passed explicitly.
+val debugApiBase = providers.gradleProperty("NUMCRUNCH_DEBUG_API_BASE_URL").orNull
+    ?: providers.environmentVariable("NUMCRUNCH_DEBUG_API_BASE_URL").orNull
+    ?: providers.gradleProperty("NUMCRUNCH_API_BASE_URL").orNull
+    ?: providers.environmentVariable("NUMCRUNCH_API_BASE_URL").orNull
+    ?: envFileApiBase()
+val releaseApiBase = providers.gradleProperty("NUMCRUNCH_RELEASE_API_BASE_URL").orNull
+    ?: providers.environmentVariable("NUMCRUNCH_RELEASE_API_BASE_URL").orNull
+    ?: providers.gradleProperty("NUMCRUNCH_API_BASE_URL").orNull
+    ?: providers.environmentVariable("NUMCRUNCH_API_BASE_URL").orNull
     ?: ""
-val escapedApiBase = configuredApiBase.replace("\\", "\\\\").replace("\"", "\\\"")
+
+fun validateReleaseApiBase(value: String) {
+    val uri = runCatching { URI(value) }.getOrNull()
+    val host = uri?.host?.lowercase()
+    val octets = host?.split('.')?.mapNotNull { it.toIntOrNull() }
+    val privateIpv4 = octets?.size == 4 && (
+        octets[0] == 10 ||
+            (octets[0] == 172 && octets[1] in 16..31) ||
+            (octets[0] == 192 && octets[1] == 168) ||
+            octets[0] == 127 ||
+            (octets[0] == 169 && octets[1] == 254)
+        )
+    val localHost = host == "localhost" || host == "::1" || host == "0.0.0.0" || host?.endsWith(".local") == true
+    if (uri?.scheme != "https" || host.isNullOrBlank() || privateIpv4 || localHost || host.startsWith("fe80:")) {
+        throw GradleException(
+            "Release APK requires a public HTTPS API URL. Set NUMCRUNCH_RELEASE_API_BASE_URL, " +
+                "for example with -PNUMCRUNCH_RELEASE_API_BASE_URL=https://your-api.vercel.app",
+        )
+    }
+}
 
 kotlin {
     androidTarget()
@@ -58,13 +97,22 @@ android {
         targetSdk = 36
         versionCode = 10500
         versionName = "1.5.0"
-        buildConfigField("String", "API_BASE_URL", "\"$escapedApiBase\"")
         manifestPlaceholders["usesCleartextTraffic"] = "false"
     }
     buildTypes {
         getByName("debug") {
-            manifestPlaceholders["usesCleartextTraffic"] = configuredApiBase.startsWith("http://", ignoreCase = true).toString()
+            buildConfigField("String", "API_BASE_URL", "\"${escapedBuildConfig(debugApiBase)}\"")
+            manifestPlaceholders["usesCleartextTraffic"] = debugApiBase.startsWith("http://", ignoreCase = true).toString()
+        }
+        getByName("release") {
+            buildConfigField("String", "API_BASE_URL", "\"${escapedBuildConfig(releaseApiBase)}\"")
         }
     }
     buildFeatures { buildConfig = true }
+}
+
+tasks.configureEach {
+    if (name in setOf("preReleaseBuild", "assembleRelease", "bundleRelease", "packageRelease")) {
+        doFirst { validateReleaseApiBase(releaseApiBase) }
+    }
 }

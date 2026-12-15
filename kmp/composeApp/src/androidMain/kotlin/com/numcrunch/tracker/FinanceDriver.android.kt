@@ -34,7 +34,7 @@ private const val cloudKeyAlias="numcrunch.session.aes.v1"
 
 actual suspend fun cloudRequest(path:String,method:String,body:String?,accessToken:String?):String = withContext(Dispatchers.IO) {
     val base=BuildConfig.API_BASE_URL.trimEnd('/')
-    require(base.isNotBlank()) { "Cloud sign-in is not configured. Set EXPO_PUBLIC_API_BASE_URL in the project .env file." }
+    require(base.isNotBlank()) { "Cloud sign-in is not configured. Set NUMCRUNCH_DEBUG_API_BASE_URL in the root .env or provide a release API URL at build time." }
     val connection=(URL("$base/api/v1$path").openConnection() as HttpURLConnection).apply { requestMethod=method; connectTimeout=10_000; readTimeout=15_000; setRequestProperty("Accept","application/json"); if(body!=null) { doOutput=true;setRequestProperty("Content-Type","application/json") }; if(accessToken!=null) setRequestProperty("Authorization","Bearer $accessToken") }
     try {
         if(body!=null) connection.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(body) }

@@ -3,7 +3,7 @@
 # dependencies
 node_modules/
 
-# Expo
+# Expo archive and generated web output
 .expo/
 dist/
 web-build/
@@ -44,5 +44,12 @@ example
 # generated native folders
 /ios
 /android
+
+# KMP local build output and manually exported release artifacts
+kmp/.gradle/
+kmp/.kotlin/
+kmp/build/
+kmp/composeApp/build/
+kmp/release/
 
 AGENTS.md

@@ -1,6 +1,6 @@
 # NumCrunch Kotlin Multiplatform
 
-This folder contains the staged Kotlin Multiplatform port. The existing Expo app and Express/PostgreSQL service remain in the repository.
+This is the active Kotlin Multiplatform application. The previous Expo app is archived at the repository root under `legacy-expo/`; the Express/PostgreSQL service remains active in `backend/`.
 
 ## Android status
 
@@ -13,6 +13,19 @@ This folder contains the staged Kotlin Multiplatform port. The existing Expo app
 
 The SMS scan is on demand; it does not monitor incoming messages in the background. SMS access is limited to Android. The iOS target remains paused and its cloud/SMS platform implementations are not complete.
 
+## Android API URLs
+
+Debug APKs read `NUMCRUNCH_DEBUG_API_BASE_URL` from the repository root `.env` by default, so local development can use the computer's LAN address (for example `http://192.168.1.10:3000`). The phone must be on the same Wi-Fi and the backend must be running. The former `EXPO_PUBLIC_API_BASE_URL` key is also recognized for existing local `.env` files.
+
+Release APKs do not read `.env`. Pass the deployed backend's public HTTPS origin explicitly; a release build fails if the URL is missing, HTTP, localhost, or a private/LAN address. After deploying `backend/` to Vercel, use its assigned domain:
+
+```powershell
+cd kmp
+./gradlew.bat :composeApp:assembleRelease -PNUMCRUNCH_RELEASE_API_BASE_URL=https://YOUR-API-DOMAIN
+```
+
+The release APK is written to `composeApp/build/outputs/apk/release/composeApp-release.apk`. Keep database credentials and JWT secrets in Vercel environment variables; only the public API origin is compiled into the app.
+
 ## Build Android debug APK
 
 With a compatible JDK and Android SDK installed:
@@ -21,4 +34,4 @@ With a compatible JDK and Android SDK installed:
 ./gradlew.bat :composeApp:assembleDebug
 ```
 
-The APK is written to `composeApp/build/outputs/apk/debug/composeApp-debug.apk`.
+The APK is written to `composeApp/build/outputs/apk/debug/composeApp-debug.apk`. To override the local URL without editing `.env`, pass `-PNUMCRUNCH_DEBUG_API_BASE_URL=http://YOUR-LAN-IP:3000`.

@@ -1,11 +1,18 @@
 import express from 'express';
 import cors from 'cors';
-import helmet from 'helmet';
+import { createRequire } from 'node:module';
+import type { RequestHandler } from 'express';
 import { env, assertAuthConfiguration } from './config/env.js';
 import { pool } from './db/pool.js';
 import authRoutes from './modules/auth/auth.routes.js';
 import syncRoutes from './modules/sync/sync.routes.js';
 import { ApiError } from './shared/errors.js';
+
+// Helmet 8 exposes conditional ESM/CJS entry points whose default import type
+// can be misread by Vercel's TypeScript analyzer. Load its CommonJS entry from
+// this ESM module using Node's supported interop helper.
+const require = createRequire(import.meta.url);
+const helmet = require('helmet') as () => RequestHandler;
 
 assertAuthConfiguration();
 
