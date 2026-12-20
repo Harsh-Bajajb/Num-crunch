@@ -56,6 +56,7 @@ import com.numcrunch.tracker.platform.generateSecurePinSalt
 import com.numcrunch.tracker.platform.securePinHash
 import com.numcrunch.tracker.sync.CloudSession
 import com.numcrunch.tracker.sync.CloudAuthResult
+import com.numcrunch.tracker.platform.AppUpdate
 import com.numcrunch.tracker.ui.components.FormAction
 import com.numcrunch.tracker.ui.theme.Ui
 import kotlinx.coroutines.launch
@@ -77,6 +78,8 @@ fun SettingsScreen(
     onResolve: (SyncConflictRecord, Boolean) -> Unit,
     onSignOut: () -> Unit,
     onLock: () -> Unit,
+    onCheckForUpdates: suspend () -> AppUpdate?,
+    onOpenUpdate: (String) -> Unit,
 ) {
     var pin by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
@@ -88,6 +91,8 @@ fun SettingsScreen(
     var backupStatus by remember { mutableStateOf("") }
     var backups by remember { mutableStateOf(emptyList<String>()) }
     var restoreCandidate by remember { mutableStateOf<String?>(null) }
+    var updateStatus by remember { mutableStateOf("") }
+    var availableUpdate by remember { mutableStateOf<AppUpdate?>(null) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -224,6 +229,28 @@ fun SettingsScreen(
                     }
                 }
                 TextButton(onClick = onSignOut) { Text("SIGN OUT", color = Ui.expense) }
+            }
+        }
+        Column(Modifier.fillMaxWidth().background(Ui.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("APP UPDATES", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = Ui.muted)
+            Text("Check GitHub Releases for a newer NumCrunch version.", fontSize = 12.sp, color = Ui.secondary)
+            if (updateStatus.isNotBlank()) Text(updateStatus, fontSize = 11.sp, color = Ui.secondary)
+            FormAction("CHECK FOR UPDATES") {
+                scope.launch {
+                    updateStatus = "Checking GitHub Releases…"
+                    availableUpdate = null
+                    try {
+                        availableUpdate = onCheckForUpdates()
+                        updateStatus = if (availableUpdate != null) "Version ${availableUpdate!!.versionName} is available."
+                        else "You’re using the latest version."
+                    } catch (e: Exception) {
+                        updateStatus = e.message ?: "Could not check for updates. Try again later."
+                    }
+                }
+            }
+            availableUpdate?.let { update ->
+                FormAction("DOWNLOAD VERSION ${update.versionName}") { onOpenUpdate(update.apkUrl) }
+                Text("Android will ask you to confirm the APK installation.", fontSize = 11.sp, color = Ui.muted)
             }
         }
     }

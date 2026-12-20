@@ -26,6 +26,19 @@ cd kmp
 
 The release APK is written to `composeApp/build/outputs/apk/release/composeApp-release.apk`. Keep database credentials and JWT secrets in Vercel environment variables; only the public API origin is compiled into the app.
 
+## GitHub APK releases and updates
+
+Pushing a version tag such as `v1.6.0` runs `.github/workflows/android-release.yml`, builds a signed APK, and attaches it to a GitHub Release. The app's Settings screen can check the latest public GitHub Release and open its APK download; Android asks the user to confirm installation.
+
+To keep existing V1.5.0 installs update-compatible, GitHub Actions must use the same signing key as the V1.5.0 APK. This workspace's V1.5.0 APK is signed with the local Android debug keystore. Do not replace that key for this release or Android will reject the update. In GitHub repository Settings → Secrets and variables → Actions, add these secrets:
+
+- `ANDROID_KEYSTORE_BASE64`: base64 encoding of `%USERPROFILE%\.android\debug.keystore`
+- `ANDROID_KEYSTORE_PASSWORD`: `android`
+- `ANDROID_KEY_ALIAS`: `androiddebugkey`
+- `ANDROID_KEY_PASSWORD`: `android`
+
+Add the repository variable `NUMCRUNCH_RELEASE_API_BASE_URL` with the public HTTPS backend origin, such as `https://num-crunch-ou43-amber.vercel.app` (no `/api/v1` suffix). The keystore must remain a GitHub Actions secret and must not be committed. After configuring these values and pushing the workflow, push tag `v1.6.0` to publish the release.
+
 ## Build Android debug APK
 
 With a compatible JDK and Android SDK installed:

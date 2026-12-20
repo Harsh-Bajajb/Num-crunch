@@ -93,9 +93,25 @@ android {
         applicationId = "com.numcrunch.tracker.kmp"
         minSdk = 24
         targetSdk = 36
-        versionCode = 10500
-        versionName = "1.5.0"
+        versionCode = 10600
+        versionName = "1.6.0"
         manifestPlaceholders["usesCleartextTraffic"] = "false"
+    }
+    signingConfigs {
+        create("release") {
+            val keyStorePath = providers.environmentVariable("ANDROID_KEYSTORE_FILE").orNull
+            val keyStorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
+            val keyAliasValue = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
+            val keyPasswordValue = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
+            if (!keyStorePath.isNullOrBlank() && !keyStorePassword.isNullOrBlank() &&
+                !keyAliasValue.isNullOrBlank() && !keyPasswordValue.isNullOrBlank()
+            ) {
+                storeFile = file(keyStorePath)
+                storePassword = keyStorePassword
+                keyAlias = keyAliasValue
+                keyPassword = keyPasswordValue
+            }
+        }
     }
     buildTypes {
         getByName("debug") {
@@ -104,6 +120,7 @@ android {
         }
         getByName("release") {
             buildConfigField("String", "API_BASE_URL", "\"${escapedBuildConfig(releaseApiBase)}\"")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
     buildFeatures { buildConfig = true }

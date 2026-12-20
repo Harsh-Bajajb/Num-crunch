@@ -24,6 +24,8 @@ actual fun writeSecureCloudSession(value: String?) = Unit
 
 actual fun generateSecurePinSalt(): String = error("PIN protection is not available in the paused iOS target.")
 actual fun securePinHash(pin: String, salt: String): String = error("PIN protection is not available in the paused iOS target.")
+actual suspend fun checkForAppUpdate(): AppUpdate? = null
+actual fun openExternalUrl(url: String) = Unit
 actual suspend fun backupFinanceDatabase(): String = error("Database backup is not available in the paused iOS target.")
 actual suspend fun listFinanceBackups(): List<String> = emptyList()
 actual suspend fun restoreFinanceBackup(path: String) = error("Database restore is not available in the paused iOS target.")

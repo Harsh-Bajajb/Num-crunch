@@ -38,12 +38,14 @@ import com.numcrunch.tracker.model.FinanceTransaction
 import com.numcrunch.tracker.model.ParsedSmsTransaction
 import com.numcrunch.tracker.model.SmsCandidate
 import com.numcrunch.tracker.platform.backupFinanceDatabase
+import com.numcrunch.tracker.platform.checkForAppUpdate
 import com.numcrunch.tracker.platform.listFinanceBackups
 import com.numcrunch.tracker.platform.platformBackHandler
 import com.numcrunch.tracker.platform.restoreFinanceBackup
 import com.numcrunch.tracker.platform.shareLocalFile
 import com.numcrunch.tracker.platform.createFinanceDriver
 import com.numcrunch.tracker.platform.writeSecureCloudSession
+import com.numcrunch.tracker.platform.openExternalUrl
 import com.numcrunch.tracker.sync.CloudAuth
 import com.numcrunch.tracker.sync.CloudAuthResult
 import com.numcrunch.tracker.sync.CloudSession
@@ -412,6 +414,8 @@ fun App(
                                 },
                                 onShareBackup = { path -> shareLocalFile(path, "application/octet-stream", "Share NumCrunch backup") },
                                 onSync = { scope.launch { syncNow() } },
+                                onCheckForUpdates = { checkForAppUpdate() },
+                                onOpenUpdate = { openExternalUrl(it) },
                                 onResolve = { conflict, useCloud ->
                                     scope.launch {
                                         runCatching { store.resolveSyncConflict(conflict, useCloud); syncNow() }

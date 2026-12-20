@@ -21,6 +21,10 @@ expect fun writeSecureCloudSession(value: String?)
 expect fun generateSecurePinSalt(): String
 expect fun securePinHash(pin: String, salt: String): String
 
+data class AppUpdate(val versionName: String, val apkUrl: String)
+expect suspend fun checkForAppUpdate(): AppUpdate?
+expect fun openExternalUrl(url: String)
+
 expect suspend fun backupFinanceDatabase(): String
 expect suspend fun listFinanceBackups(): List<String>
 expect suspend fun restoreFinanceBackup(path: String)
