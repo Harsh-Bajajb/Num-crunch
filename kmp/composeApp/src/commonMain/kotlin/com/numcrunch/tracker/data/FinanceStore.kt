@@ -28,6 +28,8 @@ import kotlin.random.Random
 
 /** Local-first SQLite repository and sync outbox for NumCrunch. */
 class FinanceStore(private val driver: SqlDriver) {
+    fun close() = driver.close()
+
     suspend fun initialize() = withContext(Dispatchers.Default) {
         driver.execute(null, "PRAGMA foreign_keys = ON", 0)
         execScript(
@@ -141,13 +143,13 @@ class FinanceStore(private val driver: SqlDriver) {
 
     suspend fun summary(start: String, end: String): SummaryRecord =
         queryOne(
-            "SELECT COALESCE(SUM(CASE WHEN type='income' THEN amount_paise ELSE 0 END),0),COALESCE(SUM(CASE WHEN type='expense' THEN amount_paise ELSE 0 END),0),COALESCE(SUM(CASE WHEN type='transfer' THEN amount_paise ELSE 0 END),0),COUNT(*) FROM transactions WHERE date>=? AND date<=?",
+            "SELECT COALESCE(SUM(CASE WHEN type='income' THEN amount_paise ELSE 0 END),0),COALESCE(SUM(CASE WHEN type='expense' THEN amount_paise ELSE 0 END),0),COALESCE(SUM(CASE WHEN type='transfer' THEN amount_paise ELSE 0 END),0),COUNT(*) FROM transactions WHERE deleted_at IS NULL AND date>=? AND date<=?",
             listOf(start, end)
         ) { c -> SummaryRecord(c.long(0), c.long(1), c.long(2), c.long(3)) } ?: SummaryRecord(0, 0, 0, 0)
 
     suspend fun breakdown(start: String, end: String, type: String): List<BreakdownRecord> =
         query(
-            "SELECT COALESCE(c.name,'Uncategorized'),COALESCE(c.color,'#64748B'),SUM(t.amount_paise),COUNT(*) FROM transactions t LEFT JOIN categories c ON c.id=t.category_id WHERE t.type=? AND t.date>=? AND t.date<=? GROUP BY c.id ORDER BY SUM(t.amount_paise) DESC",
+            "SELECT COALESCE(c.name,'Uncategorized'),COALESCE(c.color,'#64748B'),SUM(t.amount_paise),COUNT(*) FROM transactions t LEFT JOIN categories c ON c.id=t.category_id AND c.deleted_at IS NULL WHERE t.deleted_at IS NULL AND t.type=? AND t.date>=? AND t.date<=? GROUP BY c.id ORDER BY SUM(t.amount_paise) DESC",
             listOf(type, start, end)
         ) { c -> BreakdownRecord(c.text(0), c.text(1), c.long(2), c.long(3)) }
 
@@ -156,7 +158,7 @@ class FinanceStore(private val driver: SqlDriver) {
         val start = dates.first()
         val end = dates.last()
         val totals = query(
-            "SELECT date,type,SUM(amount_paise) FROM transactions WHERE date>=? AND date<=? AND type IN ('income','expense') GROUP BY date,type",
+            "SELECT date,type,SUM(amount_paise) FROM transactions WHERE deleted_at IS NULL AND date>=? AND date<=? AND type IN ('income','expense') GROUP BY date,type",
             listOf(start, end)
         ) { c -> Triple(c.text(0), c.text(1), c.long(2)) }
         return dates.map { d ->
@@ -305,7 +307,7 @@ class FinanceStore(private val driver: SqlDriver) {
         }
     }
 
-    suspend fun claimCloudUser(user: CloudUser, uploadLocalData: Boolean) {
+    suspend fun claimCloudUser(user: CloudUser) {
         val owner = setting("auth_owner_user_id")
         require(owner == null || owner == user.id) {
             "This device already has finance data linked to another cloud account. Sign in with that account to protect the local data."
@@ -325,7 +327,7 @@ class FinanceStore(private val driver: SqlDriver) {
         }
         if (owner == null) {
             setSetting("auth_owner_user_id", user.id)
-            if (uploadLocalData) queueInitialSnapshot()
+            queueInitialSnapshot()
         }
     }
 

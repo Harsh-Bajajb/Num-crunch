@@ -1,8 +1,12 @@
 package com.numcrunch.tracker.platform
 
+import androidx.compose.runtime.Composable
 import app.cash.sqldelight.db.SqlDriver
 
 expect fun createFinanceDriver(): SqlDriver
+
+@Composable
+expect fun platformBackHandler(enabled: Boolean, onBack: () -> Unit)
 
 expect suspend fun cloudRequest(
     path: String,
@@ -21,3 +25,4 @@ expect suspend fun backupFinanceDatabase(): String
 expect suspend fun listFinanceBackups(): List<String>
 expect suspend fun restoreFinanceBackup(path: String)
 expect suspend fun createFinancialPdf(title: String, lines: List<String>): String
+expect suspend fun shareLocalFile(path: String, mimeType: String, title: String)

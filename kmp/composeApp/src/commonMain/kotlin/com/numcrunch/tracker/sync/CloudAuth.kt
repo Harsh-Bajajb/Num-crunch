@@ -59,7 +59,7 @@ object CloudAuth {
             val refreshed = cloudJson.decodeFromString<CloudSession>(
                 cloudRequest("/auth/refresh", "POST", cloudJson.encodeToString(RefreshRequest(session.refreshToken)), null)
             )
-            accept(refreshed, store, uploadLocalData = false)
+            accept(refreshed, store)
             refreshed
         } catch (e: Exception) {
             if (e.message?.contains("401") == true) writeSecureCloudSession(null)
@@ -71,7 +71,7 @@ object CloudAuth {
         val session = cloudJson.decodeFromString<CloudSession>(
             cloudRequest("/auth/login", "POST", cloudJson.encodeToString(AuthRequest(email.trim(), password)), null)
         )
-        accept(session, store, uploadLocalData = false)
+        accept(session, store)
         return session
     }
 
@@ -79,7 +79,7 @@ object CloudAuth {
         val session = cloudJson.decodeFromString<CloudSession>(
             cloudRequest("/auth/register", "POST", cloudJson.encodeToString(AuthRequest(email.trim(), password, name.trim())), null)
         )
-        accept(session, store, uploadLocalData = true)
+        accept(session, store)
         return session
     }
 
@@ -92,9 +92,9 @@ object CloudAuth {
         writeSecureCloudSession(null)
     }
 
-    private suspend fun accept(session: CloudSession, store: FinanceStore, uploadLocalData: Boolean) {
+    private suspend fun accept(session: CloudSession, store: FinanceStore) {
         try {
-            store.claimCloudUser(session.user, uploadLocalData)
+            store.claimCloudUser(session.user)
         } catch (e: Exception) {
             runCatching {
                 cloudRequest("/auth/logout", "POST", cloudJson.encodeToString(RefreshRequest(session.refreshToken)), session.accessToken)

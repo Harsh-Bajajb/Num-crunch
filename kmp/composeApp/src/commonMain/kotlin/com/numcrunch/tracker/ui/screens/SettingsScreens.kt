@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -21,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,23 +60,18 @@ import com.numcrunch.tracker.ui.theme.Ui
 import kotlinx.coroutines.launch
 
 @Composable
-fun BackupScreen(onBackup: () -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.fillMaxWidth().background(Ui.surface).padding(18.dp)) {
-            Text("LOCAL DATABASE BACKUP", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = Ui.muted)
-            Spacer(Modifier.height(8.dp))
-            Text("Create a copy of your NumCrunch data stored on this device.", fontSize = 13.sp, color = Ui.secondary)
-        }
-        FormAction("CREATE BACKUP") { onBackup() }
-        Text("Backups are saved in the app’s private storage. Copy the file to a safe location before uninstalling the app.", fontSize = 11.sp, color = Ui.muted)
-    }
-}
-
-@Composable
 fun SettingsScreen(
     store: FinanceStore,
-    session: CloudSession,
+    session: CloudSession?,
     syncMessage: String,
+    accountCount: Int,
+    categoryCount: Int,
+    transactionCount: Int,
+    onOpenCloudSignIn: () -> Unit,
+    onBackup: suspend () -> String,
+    onListBackups: suspend () -> List<String>,
+    onRestoreBackup: suspend (String) -> Unit,
+    onShareBackup: suspend (String) -> Unit,
     onSync: () -> Unit,
     onResolve: (SyncConflictRecord, Boolean) -> Unit,
     onSignOut: () -> Unit,
@@ -87,15 +84,52 @@ fun SettingsScreen(
     var status by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf(0L) }
     var conflicts by remember { mutableStateOf(emptyList<SyncConflictRecord>()) }
+    var backupStatus by remember { mutableStateOf("") }
+    var backups by remember { mutableStateOf(emptyList<String>()) }
+    var restoreCandidate by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(Unit) { hasPin = store.setting("pin_hash") != null }
+    LaunchedEffect(Unit) {
+        hasPin = store.setting("pin_hash") != null
+        backups = runCatching { onListBackups() }.getOrDefault(emptyList())
+    }
     LaunchedEffect(syncMessage) {
         pending = store.pendingCount()
         conflicts = store.syncConflicts()
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().background(Ui.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("LOCAL STORAGE", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = Ui.muted)
+            Text("Your finance data is stored on this device.", fontSize = 12.sp, color = Ui.secondary)
+            Text("$accountCount accounts · $categoryCount categories · $transactionCount transactions", fontSize = 11.sp, color = Ui.muted)
+            if (backupStatus.isNotBlank()) {
+                Text(backupStatus, fontSize = 11.sp, color = if (backupStatus.startsWith("Backup failed")) Ui.expense else Ui.income)
+            }
+            FormAction("CREATE LOCAL BACKUP") {
+                scope.launch {
+                    backupStatus = "Creating backup…"
+                    backupStatus = runCatching {
+                        val path = onBackup()
+                        backups = onListBackups()
+                        onShareBackup(path)
+                        "Local backup saved in app storage."
+                    }.getOrElse { "Backup failed: ${it.message ?: "unknown error"}" }
+                }
+            }
+            if (backups.isNotEmpty()) {
+                Text("AVAILABLE BACKUPS", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Ui.muted)
+                backups.forEach { path ->
+                    Row(Modifier.fillMaxWidth().background(Ui.background).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(path.substringAfterLast('/').substringAfterLast('\\'), Modifier.weight(1f), fontSize = 11.sp, color = Ui.primary, maxLines = 1)
+                        TextButton(onClick = { scope.launch { runCatching { onShareBackup(path) }.onFailure { backupStatus = "Share failed: ${it.message}" } } }) { Text("SHARE", color = Ui.accent) }
+                        TextButton(onClick = { restoreCandidate = path }) { Text("RESTORE", color = Ui.expense) }
+                    }
+                }
+            } else {
+                Text("No local backups found yet.", fontSize = 11.sp, color = Ui.muted)
+            }
+        }
         Column(Modifier.fillMaxWidth().background(Ui.surface).padding(16.dp)) {
             Text("PIN LOCK", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = Ui.muted)
             Spacer(Modifier.height(6.dp))
@@ -152,37 +186,75 @@ fun SettingsScreen(
             }) { Text("Remove PIN", color = Ui.expense) }
         }
         Column(Modifier.fillMaxWidth().background(Ui.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("CLOUD ACCOUNT", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = Ui.muted)
-            Text(session.user.displayName ?: session.user.email, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ui.primary)
-            if (session.user.displayName != null) Text(session.user.email, fontSize = 12.sp, color = Ui.secondary)
-            Text(
-                syncMessage.ifBlank { "Data is saved on this device until sync runs." },
-                fontSize = 12.sp,
-                color = if (syncMessage.contains("fail", true)) Ui.expense else Ui.secondary,
-            )
-            Text("$pending changes waiting · ${conflicts.size} conflicts", fontSize = 11.sp, color = Ui.muted)
-            FormAction("SYNC NOW") { onSync() }
-            conflicts.forEach { conflict ->
-                Column(Modifier.fillMaxWidth().background(Ui.background).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("${conflict.entity.uppercase()} conflict", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Ui.primary)
-                    Text("This record changed on another device. Choose which version to keep.", fontSize = 11.sp, color = Ui.secondary)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.weight(1f).background(Ui.surface).clickable { onResolve(conflict, false) }.padding(10.dp), contentAlignment = Alignment.Center) {
-                            Text("KEEP THIS DEVICE", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Ui.primary)
-                        }
-                        Box(Modifier.weight(1f).background(Ui.charcoal).clickable { onResolve(conflict, true) }.padding(10.dp), contentAlignment = Alignment.Center) {
-                            Text("USE CLOUD", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Ui.surface)
+            Text("CLOUD SYNC", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = Ui.muted)
+            if (session == null) {
+                Text("Offline local-only mode", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ui.primary)
+                Text(
+                    "Your accounts and transactions are saved on this device. Sign in or create an account anytime to back up and sync across devices.",
+                    fontSize = 12.sp,
+                    color = Ui.secondary,
+                )
+                if (pending > 0) {
+                    Text("$pending local changes ready to sync once connected.", fontSize = 11.sp, color = Ui.muted)
+                }
+                FormAction("SIGN IN OR CREATE ACCOUNT") { onOpenCloudSignIn() }
+            } else {
+                Text(session.user.displayName ?: session.user.email, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ui.primary)
+                if (session.user.displayName != null) Text(session.user.email, fontSize = 12.sp, color = Ui.secondary)
+                Text(
+                    syncMessage.ifBlank { "Data is saved on this device until sync runs." },
+                    fontSize = 12.sp,
+                    color = if (syncMessage.contains("fail", true)) Ui.expense else Ui.secondary,
+                )
+                Text("$pending changes waiting · ${conflicts.size} conflicts", fontSize = 11.sp, color = Ui.muted)
+                FormAction("SYNC NOW") { onSync() }
+                conflicts.forEach { conflict ->
+                    Column(Modifier.fillMaxWidth().background(Ui.background).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("${conflict.entity.uppercase()} conflict", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Ui.primary)
+                        Text("This record changed on another device. Choose which version to keep.", fontSize = 11.sp, color = Ui.secondary)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.weight(1f).background(Ui.surface).clickable { onResolve(conflict, false) }.padding(10.dp), contentAlignment = Alignment.Center) {
+                                Text("KEEP THIS DEVICE", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Ui.primary)
+                            }
+                            Box(Modifier.weight(1f).background(Ui.charcoal).clickable { onResolve(conflict, true) }.padding(10.dp), contentAlignment = Alignment.Center) {
+                                Text("USE CLOUD", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Ui.surface)
+                            }
                         }
                     }
                 }
+                TextButton(onClick = onSignOut) { Text("SIGN OUT", color = Ui.expense) }
             }
-            TextButton(onClick = onSignOut) { Text("SIGN OUT", color = Ui.expense) }
         }
+    }
+    restoreCandidate?.let { path ->
+        AlertDialog(
+            onDismissRequest = { restoreCandidate = null },
+            title = { Text("Restore this backup?") },
+            text = { Text("This replaces the finance data currently on this device. A safety backup will be created first.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    restoreCandidate = null
+                    scope.launch {
+                        backupStatus = "Restoring backup…"
+                        backupStatus = runCatching {
+                            onRestoreBackup(path)
+                            backups = onListBackups()
+                            "Backup restored. Current device data was replaced."
+                        }.getOrElse { "Restore failed: ${it.message ?: "unknown error"}" }
+                    }
+                }) { Text("RESTORE", color = Ui.expense) }
+            },
+            dismissButton = { TextButton(onClick = { restoreCandidate = null }) { Text("CANCEL") } },
+        )
     }
 }
 
 @Composable
-fun CloudSignInScreen(onAuthenticate: suspend (Boolean, String, String, String) -> CloudSession) {
+fun CloudSignInScreen(
+    localTransactionCount: Int = 0,
+    onCancel: (() -> Unit)? = null,
+    onAuthenticate: suspend (Boolean, String, String, String) -> CloudSession,
+) {
     var register by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
@@ -192,14 +264,22 @@ fun CloudSignInScreen(onAuthenticate: suspend (Boolean, String, String, String) 
     val scope = rememberCoroutineScope()
 
     Column(
-        Modifier.fillMaxSize().background(Ui.background).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(22.dp),
+        Modifier.fillMaxSize().background(Ui.background).statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(22.dp),
         verticalArrangement = Arrangement.Center,
     ) {
         Text("NUM CRUNCH", fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp, color = Ui.muted)
         Spacer(Modifier.height(12.dp))
         Text(if (register) "Create your account" else "Sign in to sync", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ui.primary)
         Spacer(Modifier.height(6.dp))
-        Text("Your finance data stays on this device and syncs securely across your devices.", fontSize = 13.sp, color = Ui.secondary)
+        Text(
+            if (localTransactionCount > 0) {
+                "Your $localTransactionCount local ${if (localTransactionCount == 1) "transaction" else "transactions"} will be preserved and synced safely once connected."
+            } else {
+                "Your finance data stays on this device and syncs securely across your devices."
+            },
+            fontSize = 13.sp,
+            color = Ui.secondary,
+        )
         Spacer(Modifier.height(20.dp))
         Column(Modifier.fillMaxWidth().background(Ui.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (register) OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
@@ -231,6 +311,11 @@ fun CloudSignInScreen(onAuthenticate: suspend (Boolean, String, String, String) 
             }
             TextButton(onClick = { register = !register; error = "" }) {
                 Text(if (register) "I already have an account" else "Create an account", color = Ui.accent)
+            }
+            if (onCancel != null) {
+                TextButton(onClick = onCancel) {
+                    Text("Continue offline without cloud", color = Ui.secondary)
+                }
             }
         }
     }

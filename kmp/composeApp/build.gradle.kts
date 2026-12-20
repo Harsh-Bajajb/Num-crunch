@@ -62,6 +62,7 @@ kotlin {
     sourceSets {
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
+            implementation("androidx.core:core:1.16.0")
             implementation(project(":parser-core"))
             implementation(libs.sqldelight.driver.android)
         }

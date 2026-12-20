@@ -97,6 +97,10 @@ data class FinanceTransaction(
     val date: String,
     val isIncome: Boolean,
     val account: String = "Everyday account",
+    val note: String? = null,
+    val toAccountId: String? = null,
+    val purpose: String? = null,
+    val peopleCount: Int? = null,
 )
 
 data class FinanceCategory(

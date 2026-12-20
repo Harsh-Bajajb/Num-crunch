@@ -42,8 +42,7 @@ enum class Screen(val title: String, val subtitle: String) {
     Accounts("ACCOUNTS", "PORTFOLIO & ASSETS"),
     Categories("CATEGORIES", "INCOME & SPENDING"),
     Reports("REPORTS", "CASH FLOW & INSIGHTS"),
-    Backup("BACKUP & RESTORE", "DATA MANAGEMENT"),
-    Settings("SETTINGS", "PIN & SECURITY"),
+    Settings("SETTINGS", "PIN, BACKUP & CLOUD SYNC"),
 }
 
 @Composable
@@ -155,7 +154,11 @@ fun TransactionRow(
 }
 
 @Composable
-fun NumCrunchDrawer(screen: Screen, onSelect: (Screen) -> Unit) {
+fun NumCrunchDrawer(
+    screen: Screen,
+    isCloudConnected: Boolean = false,
+    onSelect: (Screen) -> Unit,
+) {
     Column(Modifier.fillMaxSize().background(Ui.background)) {
         Column(Modifier.fillMaxWidth().background(Ui.surface).padding(start = 20.dp, top = 32.dp, end = 20.dp, bottom = 20.dp)) {
             Box(Modifier.size(44.dp).background(Ui.accent), contentAlignment = Alignment.Center) {
@@ -190,9 +193,15 @@ fun NumCrunchDrawer(screen: Screen, onSelect: (Screen) -> Unit) {
         }
         Column(Modifier.fillMaxWidth().background(Ui.surface).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(6.dp).background(Color(0xFF10B981)))
+                Box(Modifier.size(6.dp).background(if (isCloudConnected) Ui.accent else Color(0xFF10B981)))
                 Spacer(Modifier.width(6.dp))
-                Text("OFFLINE · LOCAL DATA", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = .6.sp, color = Ui.income)
+                Text(
+                    if (isCloudConnected) "LOCAL + CLOUD SYNC" else "OFFLINE · LOCAL DATA",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = .6.sp,
+                    color = if (isCloudConnected) Ui.accent else Ui.income,
+                )
             }
             Text("Personal Finance Tracker V1", fontSize = 10.sp, color = Ui.muted)
         }
@@ -201,8 +210,7 @@ fun NumCrunchDrawer(screen: Screen, onSelect: (Screen) -> Unit) {
 
 private fun Screen.drawerName(): String = when (this) {
     Screen.Reports -> "Reports & PDF"
-    Screen.Backup -> "Backup & Restore"
-    Screen.Settings -> "PIN & Security"
+    Screen.Settings -> "Settings"
     else -> title.lowercase().replaceFirstChar { it.uppercase() }
 }
 

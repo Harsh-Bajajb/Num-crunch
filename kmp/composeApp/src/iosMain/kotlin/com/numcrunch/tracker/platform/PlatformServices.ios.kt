@@ -5,8 +5,12 @@ import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.db.SqlSchema
 import app.cash.sqldelight.driver.native.NativeSqliteDriver
+import androidx.compose.runtime.Composable
 
 actual fun createFinanceDriver(): SqlDriver = NativeSqliteDriver(EmptyFinanceSchema, "finance_tracker.db")
+
+@Composable
+actual fun platformBackHandler(enabled: Boolean, onBack: () -> Unit) = Unit
 
 actual suspend fun cloudRequest(
     path: String,
@@ -24,6 +28,7 @@ actual suspend fun backupFinanceDatabase(): String = error("Database backup is n
 actual suspend fun listFinanceBackups(): List<String> = emptyList()
 actual suspend fun restoreFinanceBackup(path: String) = error("Database restore is not available in the paused iOS target.")
 actual suspend fun createFinancialPdf(title: String, lines: List<String>): String = error("PDF export is not available in the paused iOS target.")
+actual suspend fun shareLocalFile(path: String, mimeType: String, title: String) = error("File sharing is not available in the paused iOS target.")
 
 private object EmptyFinanceSchema : SqlSchema<QueryResult.Value<Unit>> {
     override val version: Long = 8

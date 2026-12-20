@@ -75,7 +75,7 @@ fun AddTransactionScreen(
     onSaved: () -> Unit,
 ) {
     var title by remember(initialTransaction?.id, smsDraft?.id) {
-        mutableStateOf(initialTransaction?.title ?: smsDraft?.merchant.orEmpty())
+        mutableStateOf(initialTransaction?.note.orEmpty().ifBlank { if (initialTransaction == null) smsDraft?.merchant.orEmpty() else "" })
     }
     var categoryId by remember(initialTransaction?.id, smsDraft?.id) {
         mutableStateOf(initialTransaction?.categoryId ?: smsDraft?.let { suggestedSmsCategory(it, categories) })
@@ -100,13 +100,13 @@ fun AddTransactionScreen(
                 ?: accounts.firstOrNull()?.id.orEmpty()
         )
     }
-    var toAccountId by remember(initialTransaction?.id) { mutableStateOf(accounts.getOrNull(1)?.id) }
+    var toAccountId by remember(initialTransaction?.id) { mutableStateOf(initialTransaction?.toAccountId ?: accounts.firstOrNull { it.id != initialTransaction?.accountId }?.id) }
     var date by remember(initialTransaction?.id, smsDraft?.id) {
         mutableStateOf(initialTransaction?.date ?: smsDraft?.date ?: todayDate())
     }
     var smsComment by remember(smsDraft?.id) { mutableStateOf("") }
-    var purpose by remember { mutableStateOf("myself") }
-    var people by remember { mutableStateOf("2") }
+    var purpose by remember(initialTransaction?.id) { mutableStateOf(initialTransaction?.purpose ?: "myself") }
+    var people by remember(initialTransaction?.id) { mutableStateOf(initialTransaction?.peopleCount?.toString() ?: "2") }
     var error by remember { mutableStateOf<String?>(null) }
     var showSmsImport by remember { mutableStateOf(false) }
     var showCategoryDialog by remember { mutableStateOf(false) }

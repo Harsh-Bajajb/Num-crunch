@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -37,6 +38,10 @@ import com.numcrunch.tracker.model.FinanceTransaction
 import com.numcrunch.tracker.model.ParsedSmsTransaction
 import com.numcrunch.tracker.model.SmsCandidate
 import com.numcrunch.tracker.platform.backupFinanceDatabase
+import com.numcrunch.tracker.platform.listFinanceBackups
+import com.numcrunch.tracker.platform.platformBackHandler
+import com.numcrunch.tracker.platform.restoreFinanceBackup
+import com.numcrunch.tracker.platform.shareLocalFile
 import com.numcrunch.tracker.platform.createFinanceDriver
 import com.numcrunch.tracker.platform.writeSecureCloudSession
 import com.numcrunch.tracker.sync.CloudAuth
@@ -48,7 +53,6 @@ import com.numcrunch.tracker.ui.components.TopHeader
 import com.numcrunch.tracker.ui.screens.AccountsScreen
 import com.numcrunch.tracker.ui.screens.AddAccountScreen
 import com.numcrunch.tracker.ui.screens.AddTransactionScreen
-import com.numcrunch.tracker.ui.screens.BackupScreen
 import com.numcrunch.tracker.ui.screens.CategoriesScreen
 import com.numcrunch.tracker.ui.screens.CloudSignInScreen
 import com.numcrunch.tracker.ui.screens.DashboardScreen
@@ -74,7 +78,7 @@ fun App(
     val transactions = remember { mutableStateListOf<FinanceTransaction>() }
     val categories = remember { mutableStateListOf<FinanceCategory>() }
     val daily = remember { mutableStateListOf<DailyRecord>() }
-    val store = remember { FinanceStore(createFinanceDriver()) }
+    var store by remember { mutableStateOf(FinanceStore(createFinanceDriver())) }
     var screen by remember { mutableStateOf(Screen.Dashboard) }
     var showAdd by remember { mutableStateOf(false) }
     var showAccountForm by remember { mutableStateOf(false) }
@@ -86,6 +90,7 @@ fun App(
     var query by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var cloudSession by remember { mutableStateOf<CloudSession?>(null) }
+    var showCloudAuth by remember { mutableStateOf(false) }
     var syncMessage by remember { mutableStateOf("") }
     var feedback by remember { mutableStateOf<String?>(null) }
     var pinLocked by remember { mutableStateOf(false) }
@@ -93,6 +98,21 @@ fun App(
     var selectedSmsCandidate by remember { mutableStateOf<SmsCandidate?>(null) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+
+    platformBackHandler(enabled = showCloudAuth || showAdd || showAccountForm) {
+        when {
+            showCloudAuth -> showCloudAuth = false
+            showAdd -> {
+                showAdd = false
+                editTransaction = null
+                selectedSmsCandidate = null
+            }
+            showAccountForm -> {
+                showAccountForm = false
+                editAccount = null
+            }
+        }
+    }
 
     suspend fun refresh() {
         val a = store.accounts()
@@ -121,6 +141,10 @@ fun App(
                     it.date,
                     it.type == "income",
                     it.accountName,
+                    it.note,
+                    it.toAccountId,
+                    it.purpose,
+                    it.peopleCount?.toInt(),
                 )
             }
         )
@@ -186,15 +210,18 @@ fun App(
             Box(Modifier.fillMaxSize().background(Ui.background), contentAlignment = Alignment.Center) {
                 Text("NUM CRUNCH", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Ui.primary)
             }
-        } else if (cloudSession == null) {
+        } else if (showCloudAuth && cloudSession == null) {
             CloudSignInScreen(
+                localTransactionCount = transactions.size,
+                onCancel = { showCloudAuth = false },
                 onAuthenticate = { register, name, email, password ->
                     val session = if (register) CloudAuth.register(name, email, password, store)
                     else CloudAuth.signIn(email, password, store)
                     cloudSession = session
+                    showCloudAuth = false
                     runCatching { syncNow() }
                     session
-                }
+                },
             )
         } else {
             ModalNavigationDrawer(
@@ -206,6 +233,7 @@ fun App(
                     ) {
                         NumCrunchDrawer(
                             screen = screen,
+                            isCloudConnected = cloudSession != null,
                             onSelect = { selected ->
                                 screen = selected
                                 scope.launch { drawerState.close() }
@@ -215,7 +243,7 @@ fun App(
                 },
                 scrimColor = Color(0x66000000),
             ) {
-                Column(Modifier.fillMaxSize().background(Ui.background).statusBarsPadding().navigationBarsPadding()) {
+                Column(Modifier.fillMaxSize().background(Ui.background).statusBarsPadding().navigationBarsPadding().imePadding()) {
                     if (feedback != null) {
                         Text(feedback!!, Modifier.fillMaxWidth().background(Ui.expenseBg).padding(10.dp), fontSize = 12.sp, color = Ui.expense)
                     }
@@ -243,7 +271,7 @@ fun App(
                                 refresh()
                                 if (cloudSession != null) syncNow()
                             },
-                            onCancel = { showAdd = false; selectedSmsCandidate = null },
+                            onCancel = { showAdd = false; editTransaction = null; selectedSmsCandidate = null },
                             onSaved = { showAdd = false; editTransaction = null; selectedSmsCandidate = null },
                         )
                     } else if (showAccountForm) {
@@ -273,6 +301,8 @@ fun App(
                                     editAccount = null
                                     showAccountForm = true
                                 } else {
+                                    editTransaction = null
+                                    selectedSmsCandidate = null
                                     initialIncome = false
                                     showAdd = true
                                 }
@@ -343,18 +373,33 @@ fun App(
                                 },
                             )
                             Screen.Reports -> ReportsScreen(store, selectedDate) { selectedDate = it }
-                            Screen.Backup -> BackupScreen(
-                                onBackup = {
-                                    scope.launch {
-                                        runCatching { feedback = backupFinanceDatabase() }
-                                            .onFailure { feedback = it.message }
-                                    }
-                                }
-                            )
                             Screen.Settings -> SettingsScreen(
                                 store = store,
-                                session = cloudSession!!,
+                                session = cloudSession,
                                 syncMessage = syncMessage,
+                                accountCount = accounts.size,
+                                categoryCount = categories.size,
+                                transactionCount = transactions.size,
+                                onOpenCloudSignIn = { showCloudAuth = true },
+                                onBackup = { backupFinanceDatabase() },
+                                onListBackups = { listFinanceBackups() },
+                                onRestoreBackup = { path ->
+                                    backupFinanceDatabase()
+                                    store.close()
+                                    try {
+                                        restoreFinanceBackup(path)
+                                    } finally {
+                                        store = FinanceStore(createFinanceDriver())
+                                        store.initialize()
+                                    }
+                                    refresh()
+                                    importedSmsIds = store.importedSmsIds()
+                                    cloudSession = null
+                                    writeSecureCloudSession(null)
+                                    syncMessage = ""
+                                    pinLocked = store.setting("pin_hash") != null
+                                },
+                                onShareBackup = { path -> shareLocalFile(path, "application/octet-stream", "Share NumCrunch backup") },
                                 onSync = { scope.launch { syncNow() } },
                                 onResolve = { conflict, useCloud ->
                                     scope.launch {
@@ -362,7 +407,7 @@ fun App(
                                             .onFailure { syncMessage = it.message ?: "Could not resolve conflict." }
                                     }
                                 },
-                                onSignOut = { scope.launch { CloudAuth.signOut(cloudSession); cloudSession = null } },
+                                onSignOut = { scope.launch { CloudAuth.signOut(cloudSession); cloudSession = null; syncMessage = "" } },
                                 onLock = { pinLocked = true },
                             )
                         }

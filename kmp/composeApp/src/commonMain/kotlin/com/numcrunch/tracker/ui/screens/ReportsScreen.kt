@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -27,16 +28,22 @@ import androidx.compose.ui.unit.sp
 import com.numcrunch.tracker.data.FinanceStore
 import com.numcrunch.tracker.model.BreakdownRecord
 import com.numcrunch.tracker.model.SummaryRecord
+import com.numcrunch.tracker.platform.createFinancialPdf
+import com.numcrunch.tracker.platform.shareLocalFile
+import com.numcrunch.tracker.ui.components.FormAction
 import com.numcrunch.tracker.ui.components.FilterChip
 import com.numcrunch.tracker.ui.theme.Ui
 import com.numcrunch.tracker.util.dateRange
 import com.numcrunch.tracker.util.formatRupees
+import kotlinx.coroutines.launch
 
 @Composable
 fun ReportsScreen(store: FinanceStore, preset: String, onPreset: (String) -> Unit) {
     var summary by remember { mutableStateOf(SummaryRecord(0, 0, 0, 0)) }
     var expenses by remember { mutableStateOf(emptyList<BreakdownRecord>()) }
     var incomes by remember { mutableStateOf(emptyList<BreakdownRecord>()) }
+    var exportStatus by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
     val range = dateRange(preset)
 
     LaunchedEffect(preset) {
@@ -71,6 +78,32 @@ fun ReportsScreen(store: FinanceStore, preset: String, onPreset: (String) -> Uni
         BreakdownSection("INCOME BY CATEGORY", incomes)
         Spacer(Modifier.height(12.dp))
         Text("${summary.count} transactions in this period", fontSize = 11.sp, color = Ui.muted)
+        Spacer(Modifier.height(10.dp))
+        FormAction("EXPORT REPORT AS PDF") {
+            scope.launch {
+                exportStatus = "Preparing report…"
+                exportStatus = runCatching {
+                    val lines = buildList {
+                        add("Period: ${range.first} to ${range.second}")
+                        add("Transactions: ${summary.count}")
+                        add("Total income: ${formatRupees(summary.income)}")
+                        add("Total expenses: ${formatRupees(summary.expense)}")
+                        add("Net savings: ${formatRupees(summary.income - summary.expense)}")
+                        add("Transfers: ${formatRupees(summary.transfers)}")
+                        add("")
+                        add("Spending by category")
+                        expenses.forEach { add("${it.name}: ${formatRupees(it.total)} (${it.count} transactions)") }
+                        add("")
+                        add("Income by category")
+                        incomes.forEach { add("${it.name}: ${formatRupees(it.total)} (${it.count} transactions)") }
+                    }
+                    val path = createFinancialPdf("NumCrunch Financial Report", lines)
+                    shareLocalFile(path, "application/pdf", "Share financial report")
+                    "PDF report ready to share."
+                }.getOrElse { "PDF export failed: ${it.message ?: "unknown error"}" }
+            }
+        }
+        if (exportStatus.isNotBlank()) Text(exportStatus, fontSize = 11.sp, color = if (exportStatus.contains("failed", true)) Ui.expense else Ui.muted)
     }
 }
 

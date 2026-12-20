@@ -4,8 +4,16 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import android.content.ClipData
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.core.content.FileProvider
+import androidx.compose.runtime.Composable
 import java.io.File
 import java.io.FileOutputStream
+
+@Composable
+actual fun platformBackHandler(enabled: Boolean, onBack: () -> Unit) = BackHandler(enabled, onBack)
 
 actual suspend fun backupFinanceDatabase(): String {
     val context = FinanceAndroidContext.value
@@ -13,6 +21,9 @@ actual suspend fun backupFinanceDatabase(): String {
     require(source.exists()) { "The local database is not available yet." }
     val directory = File(context.filesDir, "Backups").apply { mkdirs() }
     val target = File(directory, "NumCrunch_${System.currentTimeMillis()}.db")
+    context.openOrCreateDatabase("finance_tracker.db", 0, null).use { db ->
+        db.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { it.moveToFirst() }
+    }
     source.copyTo(target, overwrite = true)
     return target.absolutePath
 }
@@ -72,4 +83,18 @@ actual suspend fun createFinancialPdf(title: String, lines: List<String>): Strin
     FileOutputStream(file).use { document.writeTo(it) }
     document.close()
     return file.absolutePath
+}
+
+actual suspend fun shareLocalFile(path: String, mimeType: String, title: String) {
+    val context = FinanceAndroidContext.value
+    val file = File(path)
+    require(file.isFile) { "The file is no longer available." }
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = mimeType
+        putExtra(Intent.EXTRA_STREAM, uri)
+        clipData = ClipData.newUri(context.contentResolver, file.name, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    context.startActivity(Intent.createChooser(intent, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }

@@ -9,16 +9,19 @@ import com.numcrunch.tracker.model.SmsCandidate
 import com.numcrunch.tracker.ui.theme.Ui
 
 fun formatRupees(paise: Long): String {
+    val negative = paise < 0
+    // Divide before taking the magnitude so even Long.MIN_VALUE remains safe.
     val rupees = paise / 100
-    val cents = (paise % 100).toString().padStart(2, '0')
-    val digits = rupees.toString()
+    val rupeeDigits = (if (negative) -rupees else rupees).toString()
+    val cents = (if (negative) -(paise % 100) else paise % 100).toString().padStart(2, '0')
     val grouped = buildString {
-        digits.forEachIndexed { index, char ->
-            if (index > 0 && (digits.length - index) % 3 == 0) append(',')
-            append(char)
+        rupeeDigits.forEachIndexed { index, digit ->
+            val digitsAfter = rupeeDigits.length - index
+            if (index > 0 && (digitsAfter == 3 || (digitsAfter > 3 && digitsAfter % 2 == 1))) append(',')
+            append(digit)
         }
     }
-    return "₹$grouped.$cents"
+    return "${if (negative) "−" else ""}₹$grouped.$cents"
 }
 
 fun todayDate(): String =

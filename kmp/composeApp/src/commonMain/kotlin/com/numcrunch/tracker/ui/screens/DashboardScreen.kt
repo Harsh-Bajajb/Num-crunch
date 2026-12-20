@@ -237,10 +237,23 @@ private fun SplitSummary(income: Long, expense: Long) {
 private fun SummaryCell(label: String, value: String, color: Color, modifier: Modifier, borderLeft: Boolean = false) {
     Row(modifier) {
         if (borderLeft) Box(Modifier.width(1.dp).height(62.dp).background(Ui.border))
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 14.dp)) {
-            Text(label, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = .9.sp, color = Ui.muted)
+        Column(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 14.dp)) {
+            Text(label, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = .9.sp, color = Ui.muted, maxLines = 1)
             Spacer(Modifier.height(4.dp))
-            Text(value, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
+            Text(
+                value,
+                fontSize = when {
+                    value.length <= 8 -> 15.sp
+                    value.length <= 10 -> 13.sp
+                    value.length <= 12 -> 11.sp
+                    else -> 10.sp
+                },
+                fontWeight = FontWeight.Bold,
+                color = color,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
