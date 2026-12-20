@@ -26,6 +26,11 @@ data class CloudSession(
     val accessExpiresAt: Long,
 )
 
+sealed interface CloudAuthResult {
+    data class SignedIn(val session: CloudSession) : CloudAuthResult
+    data class EmailConfirmationRequired(val email: String) : CloudAuthResult
+}
+
 @Serializable
 private data class AuthRequest(
     val email: String,
@@ -35,6 +40,15 @@ private data class AuthRequest(
 
 @Serializable
 private data class RefreshRequest(val refreshToken: String)
+
+@Serializable
+private data class EmailRequest(val email: String)
+
+@Serializable
+private data class EmailActionResponse(val message: String)
+
+@Serializable
+private data class RegistrationResponse(val verificationRequired: Boolean, val email: String)
 
 private val cloudJson = Json { ignoreUnknownKeys = true }
 
@@ -75,13 +89,30 @@ object CloudAuth {
         return session
     }
 
-    suspend fun register(name: String, email: String, password: String, store: FinanceStore): CloudSession {
-        val session = cloudJson.decodeFromString<CloudSession>(
-            cloudRequest("/auth/register", "POST", cloudJson.encodeToString(AuthRequest(email.trim(), password, name.trim())), null)
-        )
-        accept(session, store)
-        return session
+    suspend fun register(name: String, email: String, password: String, store: FinanceStore): CloudAuthResult {
+        val raw = cloudRequest("/auth/register", "POST", cloudJson.encodeToString(AuthRequest(email.trim(), password, name.trim())), null)
+        val pending = runCatching { cloudJson.decodeFromString<RegistrationResponse>(raw) }.getOrNull()
+        if (pending?.verificationRequired == true) {
+            return CloudAuthResult.EmailConfirmationRequired(pending.email)
+        }
+
+        // Older deployments return a session immediately. Accept that response during
+        // rollout so account creation remains usable until the new backend is deployed.
+        val legacySession = runCatching { cloudJson.decodeFromString<CloudSession>(raw) }.getOrNull()
+        if (legacySession != null) {
+            accept(legacySession, store)
+            return CloudAuthResult.SignedIn(legacySession)
+        }
+        error("The backend returned an unsupported account-creation response. Deploy the current API and apply its migrations.")
     }
+
+    suspend fun requestPasswordReset(email: String): String = cloudJson.decodeFromString<EmailActionResponse>(
+        cloudRequest("/auth/password-reset/request", "POST", cloudJson.encodeToString(EmailRequest(email.trim())), null)
+    ).message
+
+    suspend fun resendEmailVerification(email: String): String = cloudJson.decodeFromString<EmailActionResponse>(
+        cloudRequest("/auth/email-verification/resend", "POST", cloudJson.encodeToString(EmailRequest(email.trim())), null)
+    ).message
 
     suspend fun signOut(session: CloudSession?) {
         if (session != null) {

@@ -10,14 +10,31 @@ const envSchema = z.object({
   PG_SSL_CA_FILE: z.string().optional(),
   JWT_SECRET: z.string().min(32).optional(),
   CORS_ORIGINS: z.string().optional(),
+  RESEND_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().optional(),
+  PUBLIC_API_ORIGIN: z.string().url().optional(),
 });
 
-const parsed = envSchema.safeParse(process.env);
+// dotenv files use empty placeholders in the committed example. Treat those as
+// unset so defaults and optional fields behave the same as absent variables.
+const normalizedProcessEnv = Object.fromEntries(
+  Object.entries(process.env).map(([key, value]) => [key, value === '' ? undefined : value]),
+);
+const parsed = envSchema.safeParse(normalizedProcessEnv);
 if (!parsed.success) {
   throw new Error(`Invalid environment configuration: ${parsed.error.issues.map((issue) => issue.path.join('.') + ' ' + issue.message).join('; ')}`);
 }
 
 export const env = parsed.data;
+
+export function assertEmailDeliveryConfiguration(): void {
+  if (!env.RESEND_API_KEY || !env.EMAIL_FROM || !env.PUBLIC_API_ORIGIN) {
+    throw new Error('Email delivery needs RESEND_API_KEY, EMAIL_FROM, and PUBLIC_API_ORIGIN.');
+  }
+  if (env.NODE_ENV === 'production' && new URL(env.PUBLIC_API_ORIGIN).protocol !== 'https:') {
+    throw new Error('PUBLIC_API_ORIGIN must use HTTPS in production.');
+  }
+}
 
 export function assertAuthConfiguration(): void {
   if (!env.JWT_SECRET) throw new Error('JWT_SECRET must be set to a random secret with at least 32 characters.');

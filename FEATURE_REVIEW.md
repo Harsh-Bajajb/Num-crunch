@@ -9,10 +9,11 @@
 5. [x] Local-first: local records work without cloud, and cloud linking queues a local snapshot for sync.
 6. [x] Currency: use Indian digit grouping and format negative rupee values correctly.
 7. [x] Android polish: reviewed Android layout/navigation basics and release configuration; added edit/auth Back navigation, fixed stale edit state after cancel, enabled keyboard resize, added the launcher icon, and fixed dashboard summary value clipping. Latest build installed and checked on-device.
-8. [ ] Backend: add a tested server backup/recovery path (module reserved); add password reset and email verification flows (not present); replace the current in-memory 12-per-15-minute auth limiter with shared rate-limit storage.
+8. [ ] Backend account security: shared PostgreSQL rate limiting, email confirmation, and password recovery are implemented in code; configure Resend and apply migrations 002/003 before deployment.
 9. [ ] Google sign-in (later): configure OAuth clients and signing fingerprints, verify ID tokens in the backend, and issue NumCrunch sessions.
 10. [ ] App currency: add a Settings selector, default it from the device region, and convert transaction values using verified exchange rates while preserving the original amount and rate date.
 11. [ ] Android releases: sign APKs securely, build and attach an APK to GitHub Releases on new version tags, and let the app check GitHub Releases for updates.
 12. [ ] Category icons: category icons appeared changed during on-device verification of points 1 and 2; investigate and restore the intended icons.
+13. [ ] Server database backups: choose and configure a PostgreSQL backup/retention and restore process separately from the mobile app.
 
-Points 1, 2, and 7 have been checked on-device. Point 3 passed Android debug build verification. Points 4 and 5 are implemented in the KMP app; point 6 is implemented in the shared currency formatter. The category icon issue remains open. Checkboxes track implementation status, while runtime and production verification are recorded separately in the conversation.
+Points 1, 2, and 7 have been checked on-device. Point 3 passed Android debug build verification. Points 4 and 5 are implemented in the KMP app; point 6 is implemented in the shared currency formatter. Point 8 is implemented in code but requires environment setup and migrations 002/003 before deployment. Server database backups remain a separate open item. The category icon issue remains open. Checkboxes track implementation status, while runtime and production verification are recorded separately in the conversation.

@@ -55,6 +55,7 @@ import com.numcrunch.tracker.model.SyncConflictRecord
 import com.numcrunch.tracker.platform.generateSecurePinSalt
 import com.numcrunch.tracker.platform.securePinHash
 import com.numcrunch.tracker.sync.CloudSession
+import com.numcrunch.tracker.sync.CloudAuthResult
 import com.numcrunch.tracker.ui.components.FormAction
 import com.numcrunch.tracker.ui.theme.Ui
 import kotlinx.coroutines.launch
@@ -253,7 +254,9 @@ fun SettingsScreen(
 fun CloudSignInScreen(
     localTransactionCount: Int = 0,
     onCancel: (() -> Unit)? = null,
-    onAuthenticate: suspend (Boolean, String, String, String) -> CloudSession,
+    onAuthenticate: suspend (Boolean, String, String, String) -> CloudAuthResult,
+    onRequestPasswordReset: suspend (String) -> String,
+    onResendEmailVerification: suspend (String) -> String,
 ) {
     var register by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
@@ -261,7 +264,67 @@ fun CloudSignInScreen(
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var forgotPassword by remember { mutableStateOf(false) }
+    var confirmationEmail by remember { mutableStateOf<String?>(null) }
+    var actionMessage by remember { mutableStateOf("") }
+    var actionBusy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    confirmationEmail?.let { pendingEmail ->
+        Column(
+            Modifier.fillMaxSize().background(Ui.background).statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(22.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text("NUM CRUNCH", fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp, color = Ui.muted)
+            Spacer(Modifier.height(12.dp))
+            Text("Confirm your email", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ui.primary)
+            Spacer(Modifier.height(8.dp))
+            Text("We sent a confirmation link to $pendingEmail. Open it, confirm your address, then return here and sign in. Your finance records remain on this device until then.", fontSize = 13.sp, color = Ui.secondary)
+            if (actionMessage.isNotBlank()) Text(actionMessage, fontSize = 12.sp, color = Ui.income)
+            Spacer(Modifier.height(12.dp))
+            FormAction(if (actionBusy) "SENDING…" else "RESEND CONFIRMATION EMAIL") {
+                if (!actionBusy) scope.launch {
+                    actionBusy = true
+                    actionMessage = runCatching { onResendEmailVerification(pendingEmail) }
+                        .getOrElse { it.message ?: "Could not send confirmation email." }
+                    actionBusy = false
+                }
+            }
+            TextButton(onClick = { confirmationEmail = null; register = false; error = ""; actionMessage = "" }) {
+                Text("Back to sign in", color = Ui.accent)
+            }
+            if (onCancel != null) TextButton(onClick = onCancel) { Text("Continue offline", color = Ui.secondary) }
+        }
+        return
+    }
+
+    if (forgotPassword) {
+        Column(
+            Modifier.fillMaxSize().background(Ui.background).statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(22.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text("NUM CRUNCH", fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp, color = Ui.muted)
+            Spacer(Modifier.height(12.dp))
+            Text("Reset your password", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ui.primary)
+            Spacer(Modifier.height(8.dp))
+            Text("Enter your account email. If it is registered, we’ll send a reset link.", fontSize = 13.sp, color = Ui.secondary)
+            Spacer(Modifier.height(16.dp))
+            Column(Modifier.fillMaxWidth().background(Ui.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(email, { email = it; actionMessage = "" }, Modifier.fillMaxWidth(), label = { Text("Email") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
+                if (actionMessage.isNotBlank()) Text(actionMessage, fontSize = 12.sp, color = if (actionMessage.contains("could not", true)) Ui.expense else Ui.income)
+                FormAction(if (actionBusy) "PLEASE WAIT…" else "SEND RESET LINK") {
+                    if (!actionBusy) scope.launch {
+                        actionBusy = true
+                        actionMessage = runCatching { onRequestPasswordReset(email) }
+                            .getOrElse { it.message ?: "Could not request a password reset." }
+                        actionBusy = false
+                    }
+                }
+                TextButton(onClick = { forgotPassword = false; actionMessage = "" }) { Text("Back to sign in", color = Ui.accent) }
+            }
+        }
+        return
+    }
 
     Column(
         Modifier.fillMaxSize().background(Ui.background).statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(22.dp),
@@ -300,9 +363,23 @@ fun CloudSignInScreen(
                         busy = true
                         error = ""
                         try {
-                            onAuthenticate(register, name, email, password)
+                            when (val result = onAuthenticate(register, name, email, password)) {
+                                is CloudAuthResult.EmailConfirmationRequired -> {
+                                    confirmationEmail = result.email
+                                    actionMessage = ""
+                                }
+                                is CloudAuthResult.SignedIn -> Unit
+                            }
                         } catch (e: Exception) {
-                            error = e.message ?: "Could not sign in. Check your connection and try again."
+                            val message = e.message ?: "Could not sign in. Check your connection and try again."
+                            if (!register && message.contains("Confirm your email", true)) {
+                                confirmationEmail = email.trim()
+                            } else if (register && message.contains("Email could not be sent", true)) {
+                                confirmationEmail = email.trim()
+                                actionMessage = "Account created, but the email could not be sent. Try resending shortly."
+                            } else {
+                                error = message
+                            }
                         } finally {
                             busy = false
                         }
@@ -311,6 +388,11 @@ fun CloudSignInScreen(
             }
             TextButton(onClick = { register = !register; error = "" }) {
                 Text(if (register) "I already have an account" else "Create an account", color = Ui.accent)
+            }
+            if (!register) {
+                TextButton(onClick = { forgotPassword = true; actionMessage = "" }) {
+                    Text("Forgot password?", color = Ui.accent)
+                }
             }
             if (onCancel != null) {
                 TextButton(onClick = onCancel) {

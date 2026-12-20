@@ -45,6 +45,7 @@ import com.numcrunch.tracker.platform.shareLocalFile
 import com.numcrunch.tracker.platform.createFinanceDriver
 import com.numcrunch.tracker.platform.writeSecureCloudSession
 import com.numcrunch.tracker.sync.CloudAuth
+import com.numcrunch.tracker.sync.CloudAuthResult
 import com.numcrunch.tracker.sync.CloudSession
 import com.numcrunch.tracker.sync.CloudSync
 import com.numcrunch.tracker.ui.components.NumCrunchDrawer
@@ -215,13 +216,23 @@ fun App(
                 localTransactionCount = transactions.size,
                 onCancel = { showCloudAuth = false },
                 onAuthenticate = { register, name, email, password ->
-                    val session = if (register) CloudAuth.register(name, email, password, store)
-                    else CloudAuth.signIn(email, password, store)
-                    cloudSession = session
-                    showCloudAuth = false
-                    runCatching { syncNow() }
-                    session
+                    val result = if (register) {
+                        CloudAuth.register(name, email, password, store)
+                    } else {
+                        CloudAuthResult.SignedIn(CloudAuth.signIn(email, password, store))
+                    }
+                      when (result) {
+                          is CloudAuthResult.SignedIn -> {
+                              cloudSession = result.session
+                              showCloudAuth = false
+                              runCatching { syncNow() }
+                          }
+                          is CloudAuthResult.EmailConfirmationRequired -> Unit
+                      }
+                    result
                 },
+                onRequestPasswordReset = { email -> CloudAuth.requestPasswordReset(email) },
+                onResendEmailVerification = { email -> CloudAuth.resendEmailVerification(email) },
             )
         } else {
             ModalNavigationDrawer(

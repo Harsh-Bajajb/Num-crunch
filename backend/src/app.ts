@@ -39,6 +39,7 @@ app.use(cors({
   maxAge: 600,
 }));
 app.use(express.json({ limit: '256kb' }));
+app.use(express.urlencoded({ extended: false, limit: '8kb' }));
 
 app.get('/api/v1/health', (_req, res) => res.json({ status: 'ok', service: 'numcrunch-api' }));
 app.get('/api/v1/health/ready', async (_req, res, next) => {

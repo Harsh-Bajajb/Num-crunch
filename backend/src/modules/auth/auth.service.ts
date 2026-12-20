@@ -8,6 +8,7 @@ import { pool } from '../../db/pool.js';
 import { ApiError } from '../../shared/errors.js';
 import { LoginInput, RegisterInput } from './auth.schema.js';
 import { AuthRepository, UserRecord } from './auth.repository.js';
+import { EmailService } from './email.service.js';
 
 const ACCESS_TTL_SECONDS = 15 * 60;
 const REFRESH_TTL_DAYS = 30;
@@ -36,6 +37,47 @@ function tokenHash(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
+type EmailTokenPurpose = 'verify_email' | 'reset_password';
+
+async function createEmailToken(userId: string, purpose: EmailTokenPurpose): Promise<string> {
+  const token = randomBytes(32).toString('base64url');
+  const ttlMinutes = purpose === 'verify_email' ? 24 * 60 : 30;
+  await pool.query(
+    `UPDATE auth_email_tokens SET used_at = now()
+     WHERE user_id = $1 AND purpose = $2 AND used_at IS NULL`,
+    [userId, purpose],
+  );
+  await pool.query(
+    `INSERT INTO auth_email_tokens (id, user_id, purpose, token_hash, expires_at)
+     VALUES ($1, $2, $3, $4, now() + ($5::integer * interval '1 minute'))`,
+    [randomUUID(), userId, purpose, tokenHash(token), ttlMinutes],
+  );
+  return token;
+}
+
+async function consumeEmailToken(token: string, purpose: EmailTokenPurpose): Promise<string> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const selected = await client.query<{ id: string; user_id: string }>(
+      `SELECT id, user_id FROM auth_email_tokens
+       WHERE token_hash = $1 AND purpose = $2 AND used_at IS NULL AND expires_at > now()
+       FOR UPDATE`,
+      [tokenHash(token), purpose],
+    );
+    const stored = selected.rows[0];
+    if (!stored) throw new ApiError(400, 'This link is invalid or has expired. Request a new one.', 'EMAIL_TOKEN_INVALID');
+    await client.query('UPDATE auth_email_tokens SET used_at = now() WHERE id = $1', [stored.id]);
+    await client.query('COMMIT');
+    return stored.user_id;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 function issueAccessToken(userId: string, sessionId: string): string {
   const options: SignOptions = { expiresIn: ACCESS_TTL_SECONDS, issuer: 'numcrunch-api', audience: 'numcrunch-app' };
   return jwt.sign({ sub: userId, sid: sessionId }, env.JWT_SECRET!, options);
@@ -59,19 +101,27 @@ async function createSession(client: PoolClient, user: UserRecord | Omit<UserRec
 
 export const AuthService = {
   async register(input: RegisterInput) {
+    EmailService.assertConfigured();
     const passwordHash = await bcrypt.hash(input.password, 12);
     const client = await pool.connect();
+    let user: UserRecord;
+    let verificationToken: string;
     try {
       await client.query('BEGIN');
       const inserted = await client.query<UserRecord>(
         `INSERT INTO users (id, email, display_name, password_hash)
          VALUES ($1, $2, $3, $4)
-         RETURNING id, email, display_name, password_hash, created_at`,
+         RETURNING id, email, display_name, password_hash, created_at, email_verified_at`,
         [randomUUID(), input.email, input.displayName, passwordHash]
       );
-      const session = await createSession(client, inserted.rows[0]!);
+      user = inserted.rows[0]!;
+      verificationToken = randomBytes(32).toString('base64url');
+      await client.query(
+        `INSERT INTO auth_email_tokens (id, user_id, purpose, token_hash, expires_at)
+         VALUES ($1, $2, 'verify_email', $3, now() + interval '24 hours')`,
+        [randomUUID(), user.id, tokenHash(verificationToken)],
+      );
       await client.query('COMMIT');
-      return session;
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
       if ((error as { code?: string }).code === '23505') {
@@ -81,12 +131,17 @@ export const AuthService = {
     } finally {
       client.release();
     }
+    await EmailService.sendVerification(user!.email, user!.display_name, verificationToken!);
+    return { verificationRequired: true as const, email: user!.email };
   },
 
   async signIn(input: LoginInput) {
     const user = await AuthRepository.findUserByEmail(input.email);
     if (!user || !(await bcrypt.compare(input.password, user.password_hash))) {
       throw new ApiError(401, 'Email or password is incorrect.', 'INVALID_CREDENTIALS');
+    }
+    if (!user.email_verified_at) {
+      throw new ApiError(403, 'Confirm your email before signing in to cloud sync.', 'EMAIL_NOT_VERIFIED');
     }
     const client = await pool.connect();
     try {
@@ -142,6 +197,56 @@ export const AuthService = {
       'UPDATE auth_sessions SET revoked_at = now() WHERE refresh_token_hash = $1 AND revoked_at IS NULL',
       [tokenHash(refreshToken)]
     );
+  },
+
+  async requestEmailVerification(email: string): Promise<void> {
+    EmailService.assertConfigured();
+    const user = await AuthRepository.findUserByEmail(email);
+    if (!user || user.email_verified_at) return;
+    const token = await createEmailToken(user.id, 'verify_email');
+    await EmailService.sendVerification(user.email, user.display_name, token).catch(() => undefined);
+  },
+
+  async confirmEmail(token: string): Promise<void> {
+    const userId = await consumeEmailToken(token, 'verify_email');
+    await pool.query('UPDATE users SET email_verified_at = COALESCE(email_verified_at, now()) WHERE id = $1', [userId]);
+  },
+
+  async requestPasswordReset(email: string): Promise<void> {
+    EmailService.assertConfigured();
+    const user = await AuthRepository.findUserByEmail(email);
+    if (!user) return;
+    const token = await createEmailToken(user.id, 'reset_password');
+    await EmailService.sendPasswordReset(user.email, user.display_name, token).catch(() => undefined);
+  },
+
+  async resetPassword(token: string, password: string): Promise<void> {
+    const passwordHash = await bcrypt.hash(password, 12);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const selected = await client.query<{ id: string; user_id: string }>(
+        `SELECT id, user_id FROM auth_email_tokens
+         WHERE token_hash = $1 AND purpose = 'reset_password' AND used_at IS NULL AND expires_at > now()
+         FOR UPDATE`,
+        [tokenHash(token)],
+      );
+      const stored = selected.rows[0];
+      if (!stored) throw new ApiError(400, 'This link is invalid or has expired. Request a new one.', 'PASSWORD_RESET_TOKEN_INVALID');
+      await client.query('UPDATE users SET password_hash = $1, updated_at = now() WHERE id = $2', [passwordHash, stored.user_id]);
+      await client.query('UPDATE auth_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [stored.user_id]);
+      await client.query(
+        `UPDATE auth_email_tokens SET used_at = now()
+         WHERE user_id = $1 AND purpose = 'reset_password' AND used_at IS NULL`,
+        [stored.user_id],
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
   },
 
   async getUser(userId: string) {

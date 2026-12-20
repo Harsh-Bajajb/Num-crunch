@@ -7,6 +7,7 @@ export interface UserRecord {
   display_name: string;
   password_hash: string;
   created_at: Date;
+  email_verified_at: Date | null;
 }
 
 export const AuthRepository = {
@@ -14,7 +15,7 @@ export const AuthRepository = {
     const result = await pool.query<UserRecord>(
       `INSERT INTO users (id, email, display_name, password_hash)
        VALUES ($1, $2, $3, $4)
-       RETURNING id, email, display_name, password_hash, created_at`,
+       RETURNING id, email, display_name, password_hash, created_at, email_verified_at`,
       [randomUUID(), input.email, input.displayName, input.passwordHash]
     );
     return result.rows[0]!;
@@ -22,7 +23,7 @@ export const AuthRepository = {
 
   async findUserByEmail(email: string): Promise<UserRecord | null> {
     const result = await pool.query<UserRecord>(
-      'SELECT id, email, display_name, password_hash, created_at FROM users WHERE email = $1',
+      'SELECT id, email, display_name, password_hash, created_at, email_verified_at FROM users WHERE email = $1',
       [email]
     );
     return result.rows[0] ?? null;
@@ -30,7 +31,7 @@ export const AuthRepository = {
 
   async findUserById(id: string): Promise<Omit<UserRecord, 'password_hash'> | null> {
     const result = await pool.query<Omit<UserRecord, 'password_hash'>>(
-      'SELECT id, email, display_name, created_at FROM users WHERE id = $1',
+      'SELECT id, email, display_name, created_at, email_verified_at FROM users WHERE id = $1',
       [id]
     );
     return result.rows[0] ?? null;

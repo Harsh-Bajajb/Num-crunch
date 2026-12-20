@@ -1,9 +1,9 @@
 import 'dotenv/config';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { Pool } from 'pg';
 import { readFileSync } from 'node:fs';
 
-if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required. Copy .env.example to .env and configure a database.');
+if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required. Copy .env.example to .env and configure the values in .env.');
 if (process.env.NODE_ENV === 'production' && !process.env.PG_SSL_CA) throw new Error('PG_SSL_CA is required in production.');
 
 const caFile = process.env.PG_SSL_CA_FILE;
@@ -29,9 +29,42 @@ const pool = new Pool({
 });
 
 try {
-  const sql = await readFile(new URL('../migrations/001_core.sql', import.meta.url), 'utf8');
-  await pool.query(sql);
-  console.log('NumCrunch schema migration 001 applied.');
+  const migrationsUrl = new URL('../migrations/', import.meta.url);
+  const files = (await readdir(migrationsUrl))
+    .filter((file) => /^\d+_[a-z0-9_-]+\.sql$/i.test(file))
+    .sort();
+
+  for (const file of files) {
+    const version = Number.parseInt(file, 10);
+    const sql = await readFile(new URL(file, migrationsUrl), 'utf8');
+    const schemaTable = await pool.query("SELECT to_regclass('public.schema_migrations') AS table_name");
+    const hasMigrationTable = schemaTable.rows[0]?.table_name != null;
+    if (hasMigrationTable) {
+      const applied = await pool.query('SELECT 1 FROM schema_migrations WHERE version = $1', [version]);
+      if (applied.rowCount) {
+        console.log(`NumCrunch schema migration ${version} already applied.`);
+        continue;
+      }
+    }
+
+    if (version === 1) {
+      await pool.query(sql);
+    } else {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const applied = await client.query('SELECT 1 FROM schema_migrations WHERE version = $1', [version]);
+        if (!applied.rowCount) await client.query(sql);
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+    console.log(`NumCrunch schema migration ${version} applied.`);
+  }
 } finally {
   await pool.end();
 }
