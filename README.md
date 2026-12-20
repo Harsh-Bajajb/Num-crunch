@@ -7,8 +7,7 @@ NumCrunch is an offline-first personal finance app. The current Android applicat
 - `kmp/` — Kotlin Multiplatform app and Android APK build.
 - `backend/` — Express API, PostgreSQL migrations, and deployment instructions.
 - `kmp/parser-core/` — shared bank-message parser and its notices/licenses.
-- `reference_ui/` — retained UI prototype and design reference.
-- `legacy-expo/` — archived Expo implementation retained while KMP feature parity is completed.
+- `older_code/` — older Expo implementation and standalone UI prototype, retained for reference only.
 
 ## Run the Android app
 
@@ -45,4 +44,4 @@ The API deployment and database requirements are in [`backend/README.md`](backen
 
 ## Current platform scope
 
-Android is the active KMP application target. The iOS KMP implementation remains paused. The earlier Expo app is kept under `legacy-expo/` as a reference until the remaining KMP feature-parity work is complete.
+Android is the active KMP application target. The iOS KMP implementation remains paused. The earlier Expo app and standalone UI prototype are kept under `older_code/` for reference only.

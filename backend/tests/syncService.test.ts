@@ -1,26 +1,24 @@
-jest.mock('../src/db/pool.js', () => ({ pool: { connect: jest.fn() } }));
-jest.mock('../src/modules/accounts/accounts.repository.js', () => ({
-  AccountsRepository: { upsertFromSync: jest.fn(), softDelete: jest.fn() },
-}));
-jest.mock('../src/modules/categories/categories.repository.js', () => ({
-  CategoriesRepository: { upsertFromSync: jest.fn(), softDelete: jest.fn() },
-}));
-jest.mock('../src/modules/transactions/transactions.repository.js', () => ({
-  TransactionsRepository: { upsertFromSync: jest.fn(), softDelete: jest.fn() },
-}));
-
-import { pool } from '../src/db/pool';
-import { AccountsRepository } from '../src/modules/accounts/accounts.repository';
-import { SyncService } from '../src/modules/sync/sync.service';
+import { beforeEach, describe, it, mock } from 'node:test';
+import assert from 'node:assert/strict';
+import { pool } from '../src/db/pool.js';
+import { AccountsRepository } from '../src/modules/accounts/accounts.repository.js';
+import { SyncService } from '../src/modules/sync/sync.service.js';
 
 type Row = Record<string, unknown>;
 let current: (Row & { user_id: string; revision: number; deleted_at: string | null }) | null;
 let cursor: number;
 let snapshot: typeof current;
+const queries: string[] = [];
+let released = false;
+let upsertCalls: Array<{ userId: string; data: Row }> = [];
+let softDeleteCalls = 0;
 
 const client = {
-  release: jest.fn(),
-  query: jest.fn(async (sql: string, values: unknown[] = []) => {
+  release() {
+    released = true;
+  },
+  async query(sql: string, values: unknown[] = []) {
+    queries.push(sql);
     if (sql === 'BEGIN') {
       snapshot = current ? { ...current } : null;
       return { rows: [], rowCount: null };
@@ -32,7 +30,10 @@ const client = {
       return { rows: [], rowCount: null };
     }
     if (sql.startsWith('SELECT * FROM ') && sql.includes('WHERE user_id = $1 AND id = $2')) {
-      return { rows: current?.user_id === values[0] && current.id === values[1] ? [{ ...current }] : [], rowCount: current ? 1 : 0 };
+      return {
+        rows: current?.user_id === values[0] && current.id === values[1] ? [{ ...current }] : [],
+        rowCount: current ? 1 : 0,
+      };
     }
     if (sql.startsWith('INSERT INTO sync_changes')) {
       cursor += 1;
@@ -42,7 +43,7 @@ const client = {
       return { rows: [{ cursor: String(cursor) }], rowCount: 1 };
     }
     throw new Error(`Unexpected SQL in test: ${sql}`);
-  }),
+  },
 };
 
 const account = {
@@ -55,14 +56,22 @@ beforeEach(() => {
   current = null;
   cursor = 0;
   snapshot = null;
-  jest.clearAllMocks();
-  (pool.connect as jest.Mock).mockResolvedValue(client);
-  (AccountsRepository.upsertFromSync as jest.Mock).mockImplementation(async (_client, userId: string, data: Row) => {
+  queries.length = 0;
+  released = false;
+  upsertCalls = [];
+  softDeleteCalls = 0;
+  mock.restoreAll();
+  mock.method(pool, 'connect', async () => client);
+  mock.method(AccountsRepository, 'upsertFromSync', async (_client: unknown, userId: string, data: Row) => {
+    upsertCalls.push({ userId, data });
     const nextRevision = current?.user_id === userId ? current.revision + 1 : 1;
     current = { ...data, user_id: userId, revision: nextRevision, deleted_at: null };
   });
-  (AccountsRepository.softDelete as jest.Mock).mockImplementation(async (_client, userId: string, id: string, revision: number) => {
-    if (current?.user_id === userId && current.id === id) current = { ...current, deleted_at: '2026-01-02T00:00:00.000Z', revision };
+  mock.method(AccountsRepository, 'softDelete', async (_client: unknown, userId: string, id: string, revision: number) => {
+    softDeleteCalls += 1;
+    if (current?.user_id === userId && current.id === id) {
+      current = { ...current, deleted_at: '2026-01-02T00:00:00.000Z', revision };
+    }
   });
 });
 
@@ -72,9 +81,9 @@ describe('server sync push rules', () => {
       changeId: 1, entity: 'account', id: 'a1', operation: 'upsert', baseRevision: 0, data: account,
     }]);
 
-    expect(result.accepted).toEqual([{ changeId: 1, entity: 'account', id: 'a1', revision: 1, cursor: 1 }]);
-    expect(result.conflicts).toEqual([]);
-    expect(client.query).toHaveBeenCalledWith('COMMIT');
+    assert.deepEqual(result.accepted, [{ changeId: 1, entity: 'account', id: 'a1', revision: 1, cursor: 1 }]);
+    assert.deepEqual(result.conflicts, []);
+    assert.equal(queries.includes('COMMIT'), true);
   });
 
   it('accepts a duplicate retry without creating another server revision', async () => {
@@ -85,9 +94,11 @@ describe('server sync push rules', () => {
       changeId: 2, entity: 'account', id: 'a1', operation: 'upsert', baseRevision: 1, data: account,
     }]);
 
-    expect(result.accepted[0]).toMatchObject({ changeId: 2, revision: 3, cursor: 8 });
-    expect(AccountsRepository.upsertFromSync).not.toHaveBeenCalled();
-    expect(client.query).toHaveBeenCalledWith('COMMIT');
+    assert.equal(result.accepted[0]?.changeId, 2);
+    assert.equal(result.accepted[0]?.revision, 3);
+    assert.equal(result.accepted[0]?.cursor, 8);
+    assert.equal(upsertCalls.length, 0);
+    assert.equal(queries.includes('COMMIT'), true);
   });
 
   it('returns a conflict for a stale edit whose payload differs from the server', async () => {
@@ -97,10 +108,11 @@ describe('server sync push rules', () => {
       changeId: 3, entity: 'account', id: 'a1', operation: 'upsert', baseRevision: 1, data: account,
     }]);
 
-    expect(result.conflicts).toEqual([{
-      changeId: 3, entity: 'account', id: 'a1', serverRecord: expect.objectContaining({ name: 'Bank', revision: 3 }),
-    }]);
-    expect(result.accepted).toEqual([]);
+    assert.equal(result.conflicts.length, 1);
+    assert.equal(result.conflicts[0]?.changeId, 3);
+    assert.equal(result.conflicts[0]?.serverRecord?.name, 'Bank');
+    assert.equal(result.conflicts[0]?.serverRecord?.revision, 3);
+    assert.deepEqual(result.accepted, []);
   });
 
   it('increments the revision and emits a tombstone on delete', async () => {
@@ -110,8 +122,11 @@ describe('server sync push rules', () => {
       changeId: 4, entity: 'account', id: 'a1', operation: 'delete', baseRevision: 2,
     }]);
 
-    expect(result.accepted[0]).toMatchObject({ changeId: 4, revision: 3, cursor: 1 });
-    expect(current).toMatchObject({ deleted_at: expect.any(String), revision: 3 });
+    assert.equal(result.accepted[0]?.changeId, 4);
+    assert.equal(result.accepted[0]?.revision, 3);
+    assert.equal(result.accepted[0]?.cursor, 1);
+    assert.equal(typeof current?.deleted_at, 'string');
+    assert.equal(current?.revision, 3);
   });
 
   it('accepts a repeated delete against an existing tombstone', async () => {
@@ -122,28 +137,35 @@ describe('server sync push rules', () => {
       changeId: 5, entity: 'account', id: 'a1', operation: 'delete', baseRevision: 2,
     }]);
 
-    expect(result.accepted[0]).toMatchObject({ revision: 3, cursor: 7 });
-    expect(AccountsRepository.softDelete).not.toHaveBeenCalled();
+    assert.equal(result.accepted[0]?.revision, 3);
+    assert.equal(result.accepted[0]?.cursor, 7);
+    assert.equal(softDeleteCalls, 0);
   });
 
   it('rejects a mismatched payload id and rolls the batch back', async () => {
-    await expect(SyncService.push('user-1', [{
-      changeId: 6, entity: 'account', id: 'a1', operation: 'upsert', baseRevision: 0,
-      data: { ...account, id: 'different' },
-    }])).rejects.toMatchObject({ code: 'INVALID_SYNC_RECORD' });
+    await assert.rejects(
+      SyncService.push('user-1', [{
+        changeId: 6, entity: 'account', id: 'a1', operation: 'upsert', baseRevision: 0,
+        data: { ...account, id: 'different' },
+      }]),
+      { code: 'INVALID_SYNC_RECORD' },
+    );
 
-    expect(client.query).toHaveBeenCalledWith('ROLLBACK');
-    expect(client.release).toHaveBeenCalled();
+    assert.equal(queries.includes('ROLLBACK'), true);
+    assert.equal(released, true);
   });
 
   it('rejects malformed rows and does not leave earlier rows from a batch committed', async () => {
-    await expect(SyncService.push('user-1', [
-      { changeId: 7, entity: 'account', id: 'a1', operation: 'upsert', baseRevision: 0, data: account },
-      { changeId: 8, entity: 'account', id: 'a2', operation: 'upsert', baseRevision: 0, data: { ...account, id: 'a2', opening_balance_paise: 1.25 } },
-    ])).rejects.toMatchObject({ code: 'INVALID_SYNC_RECORD' });
+    await assert.rejects(
+      SyncService.push('user-1', [
+        { changeId: 7, entity: 'account', id: 'a1', operation: 'upsert', baseRevision: 0, data: account },
+        { changeId: 8, entity: 'account', id: 'a2', operation: 'upsert', baseRevision: 0, data: { ...account, id: 'a2', opening_balance_paise: 1.25 } },
+      ]),
+      { code: 'INVALID_SYNC_RECORD' },
+    );
 
-    expect(current).toBeNull();
-    expect(client.query).toHaveBeenCalledWith('ROLLBACK');
+    assert.equal(current, null);
+    assert.equal(queries.includes('ROLLBACK'), true);
   });
 
   it('does not expose a record owned by another user', async () => {
@@ -153,7 +175,9 @@ describe('server sync push rules', () => {
       changeId: 9, entity: 'account', id: 'a1', operation: 'upsert', baseRevision: 0, data: account,
     }]);
 
-    expect(result.accepted).toHaveLength(1);
-    expect(AccountsRepository.upsertFromSync).toHaveBeenCalledWith(client, 'user-1', account);
+    assert.equal(result.accepted.length, 1);
+    assert.equal(upsertCalls.length, 1);
+    assert.equal(upsertCalls[0]?.userId, 'user-1');
+    assert.deepEqual(upsertCalls[0]?.data, account);
   });
 });

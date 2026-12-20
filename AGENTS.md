@@ -1,6 +1,6 @@
 # Repository guidance
 
-The active mobile application is Kotlin Multiplatform in `kmp/`; Android is the current target. The iOS target remains paused. The former Expo application is archived in `legacy-expo/` and should only be changed when explicitly working on that archive.
+The active mobile application is Kotlin Multiplatform in `kmp/`; Android is the current target. The iOS target remains paused. The former Expo application is archived in `older_code/legacy-expo/` and should only be changed when explicitly working on that archive.
 
 ## KMP app
 
@@ -16,7 +16,7 @@ The active mobile application is Kotlin Multiplatform in `kmp/`; Android is the 
 - Keep database URLs, PostgreSQL CA certificates, and JWT secrets in backend environment settings. Never put these in mobile build variables or commit local `.env` files.
 - See `backend/README.md` for local development and Vercel deployment.
 
-## Retained references
+## Older code
 
-- `legacy-expo/` preserves the former app while feature parity is reviewed.
-- `reference_ui/` contains a standalone visual prototype; it is not part of the Android build.
+- `older_code/legacy-expo/` preserves the former Expo app for reference only.
+- `older_code/reference_ui/` contains a standalone UI prototype; it is not part of the Android build.

@@ -74,9 +74,6 @@ kotlin {
             implementation(libs.kotlinx.datetime)
             implementation(libs.kotlinx.serialization.json)
         }
-        androidMain.dependencies {
-            implementation(libs.sqldelight.driver.android)
-        }
         iosMain.dependencies {
             implementation(libs.sqldelight.driver.native)
         }

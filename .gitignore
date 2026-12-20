@@ -3,13 +3,10 @@
 # dependencies
 node_modules/
 
-# Expo archive and generated web output
-.expo/
+# generated backend build output
 dist/
-web-build/
-expo-env.d.ts
 
-# Native
+# Native / signing
 .kotlin/
 *.orig.*
 *.jks
@@ -17,9 +14,6 @@ expo-env.d.ts
 *.p12
 *.key
 *.mobileprovision
-
-# Metro
-.metro-health-check*
 
 # debug
 npm-debug.*
@@ -38,12 +32,6 @@ backend/aiven-ca.pem
 
 # typescript
 *.tsbuildinfo
-
-example
-
-# generated native folders
-/ios
-/android
 
 # KMP local build output and manually exported release artifacts
 kmp/.gradle/

@@ -1,16 +1,22 @@
-package com.numcrunch.tracker
+package com.numcrunch.tracker.platform
 
+import app.cash.sqldelight.db.AfterVersion
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
-import app.cash.sqldelight.db.AfterVersion
 import app.cash.sqldelight.db.SqlSchema
 import app.cash.sqldelight.driver.native.NativeSqliteDriver
 
 actual fun createFinanceDriver(): SqlDriver = NativeSqliteDriver(EmptyFinanceSchema, "finance_tracker.db")
 
-actual suspend fun cloudRequest(path:String,method:String,body:String?,accessToken:String?):String = error("Cloud sign-in and sync are not enabled in the paused iOS target.")
-actual fun readSecureCloudSession():String? = null
-actual fun writeSecureCloudSession(value:String?) = Unit
+actual suspend fun cloudRequest(
+    path: String,
+    method: String,
+    body: String?,
+    accessToken: String?,
+): String = error("Cloud sign-in and sync are not enabled in the paused iOS target.")
+
+actual fun readSecureCloudSession(): String? = null
+actual fun writeSecureCloudSession(value: String?) = Unit
 
 actual fun generateSecurePinSalt(): String = error("PIN protection is not available in the paused iOS target.")
 actual fun securePinHash(pin: String, salt: String): String = error("PIN protection is not available in the paused iOS target.")

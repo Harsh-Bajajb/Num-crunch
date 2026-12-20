@@ -9,6 +9,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "tsx --test tests/syncSchema.test.ts tests/syncService.test.ts",
     "db:migrate": "node scripts/migrate.mjs"
   },
   "dependencies": {

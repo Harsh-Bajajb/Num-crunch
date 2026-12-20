@@ -1,6 +1,6 @@
 # NumCrunch Kotlin Multiplatform
 
-This is the active Kotlin Multiplatform application. The previous Expo app is archived at the repository root under `legacy-expo/`; the Express/PostgreSQL service remains active in `backend/`.
+This is the active Kotlin Multiplatform application. The previous Expo app and UI prototype are archived under `older_code/`; the Express/PostgreSQL service remains active in `backend/`.
 
 ## Android status
 
